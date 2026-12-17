@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Isolated self-check variant must never register as another desktop. -->
+    <application>
+        <activity android:name="com.laoda.launcher.HomeActivity" tools:node="remove" />
+        <service android:name="com.laoda.launcher.HomeGuardService" tools:node="remove" />
+    </application>
+</manifest>

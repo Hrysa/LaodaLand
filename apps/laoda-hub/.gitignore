@@ -1,0 +1,17 @@
+# Local hub configuration, pairing and supervisor runtime
+/settings.json
+/models.json
+/auth.json
+/models_cache.json
+/pair.svg
+/xiaomi-session*.json
+/supervisor/bin/
+/supervisor/hub.sock
+
+# Local databases, journals and WAL files
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*

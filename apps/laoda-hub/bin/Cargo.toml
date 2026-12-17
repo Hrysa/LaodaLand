@@ -1,0 +1,39 @@
+[package]
+name = "laoda-hub"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "牢大中枢 · 家庭中枢服务"
+
+[dependencies]
+laoda-paths.workspace = true
+laoda-hub-harness = { path = "../harness" }
+laoda-hub-proxy = { path = "../proxy" }
+anyhow.workspace = true
+tempfile = "3"
+rustls.workspace = true
+reqwest.workspace = true
+laoda-harness = { path = "../../../packages/laoda-harness" }
+async-trait = "0.1"
+rusqlite.workspace = true
+axum-server = { version = "0.8", features = ["tls-rustls"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs", "pem"] }
+sha2 = "0.10"
+base64 = "0.22"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+laoda-miot = { path = "../../../packages/laoda-miot" }
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+mdns-sd = "0.22.1"
+getrandom.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+

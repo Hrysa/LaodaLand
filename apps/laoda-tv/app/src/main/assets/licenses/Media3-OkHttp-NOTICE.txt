@@ -1,0 +1,11 @@
+AndroidX Media3 1.11.1
+Copyright The Android Open Source Project.
+https://github.com/androidx/media
+
+OkHttp 4.12.0 and Okio (transitive dependencies)
+Copyright Square, Inc. and contributors.
+https://github.com/square/okhttp
+https://github.com/square/okio
+
+Licensed under the Apache License, Version 2.0.
+The full Apache-2.0 license is included in ZXing-LICENSE.txt in this directory.

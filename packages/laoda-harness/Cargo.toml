@@ -1,0 +1,22 @@
+[package]
+name = "laoda-harness"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = ["responses"]
+responses = ["dep:reqwest"]
+
+[dependencies]
+async-trait = "0.1"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = "0.7"
+reqwest = { workspace = true, optional = true, features = ["stream"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

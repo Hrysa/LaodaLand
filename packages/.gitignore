@@ -1,0 +1,10 @@
+# Local integration-test data for workspace crates; keep tests/ fixtures
+/*/*.db
+/*/*.db-*
+/*/*.sqlite
+/*/*.sqlite-*
+/*/*.sqlite3
+/*/*.sqlite3-*
+/laoda-harness/sessions/
+/laoda-harness/models.json
+/laoda-miot/xiaomi-session*.json

@@ -1,0 +1,20 @@
+# Cross-build output
+/target-linux/
+
+# Local TLS and ACME state
+*.pem
+*.key
+*.p12
+/acme/
+account.json
+server.env
+pending-txt
+manager.lock
+
+# Gateway account storage and SQLite sidecars
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*

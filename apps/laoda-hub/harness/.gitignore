@@ -1,0 +1,5 @@
+# Standalone Harness configuration and session history
+/models.json
+/sessions.json
+/sessions.json.lock
+/sessions/

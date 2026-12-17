@@ -1,0 +1,295 @@
+{
+  "date": "2026-12-17",
+  "browser": "Microsoft Edge headless, macOS",
+  "scope": "共享规范、组件、状态、通用组合与跨端适配检查；应用页面检查保存在应用目录。",
+  "groups": {
+    "additional": {
+      "checks": [
+        {
+          "name": "long Chinese text no horizontal overflow",
+          "value": true
+        },
+        {
+          "name": "loading state disables repeated activation",
+          "value": true
+        },
+        {
+          "name": "loading recovers with result",
+          "value": true
+        },
+        {
+          "name": "coarse pointer controls at least 44px",
+          "value": true
+        },
+        {
+          "name": "system dark theme follows preference",
+          "value": true
+        }
+      ],
+      "errors": []
+    },
+    "selectSpacingFollowup": {
+      "checks": [
+        {
+          "name": "catalog selects have equal outer insets light",
+          "value": true
+        },
+        {
+          "name": "catalog selects have equal outer insets dark",
+          "value": true
+        },
+        {
+          "name": "native select semantics and keyboard focus preserved",
+          "value": true
+        },
+        {
+          "name": "catalog select layout 320",
+          "value": true
+        },
+        {
+          "name": "catalog select layout 768",
+          "value": true
+        },
+        {
+          "name": "catalog select layout 1440",
+          "value": true
+        },
+        {
+          "name": "catalog selects 200% text",
+          "value": true
+        },
+        {
+          "name": "forced color mode restores native arrow",
+          "value": true
+        }
+      ],
+      "errors": []
+    },
+    "catalog": {
+      "checks": [
+        {
+          "name": "compact web defaults",
+          "value": true
+        },
+        {
+          "name": "required field error and focus",
+          "value": true
+        },
+        {
+          "name": "form recovers",
+          "value": true
+        },
+        {
+          "name": "menu receives focus",
+          "value": true
+        },
+        {
+          "name": "menu restores focus",
+          "value": true
+        },
+        {
+          "name": "native modal opens",
+          "value": true
+        },
+        {
+          "name": "new dialog rejects blank",
+          "value": true
+        },
+        {
+          "name": "create updates preview",
+          "value": true
+        },
+        {
+          "name": "search empty state",
+          "value": true
+        },
+        {
+          "name": "keyboard tabs change selection",
+          "value": true
+        },
+        {
+          "name": "dark theme",
+          "value": true
+        },
+        {
+          "name": "catalog no overflow 320 light",
+          "value": true
+        },
+        {
+          "name": "catalog no overflow 320 dark",
+          "value": true
+        },
+        {
+          "name": "catalog no overflow 768 light",
+          "value": true
+        },
+        {
+          "name": "catalog no overflow 768 dark",
+          "value": true
+        },
+        {
+          "name": "catalog no overflow 1440 light",
+          "value": true
+        },
+        {
+          "name": "catalog no overflow 1440 dark",
+          "value": true
+        },
+        {
+          "name": "catalog 200% text no overflow",
+          "value": true
+        },
+        {
+          "name": "reduced motion",
+          "value": true
+        }
+      ],
+      "errors": []
+    },
+    "organizationFollowup": {
+      "checks": [
+        {
+          "name": "Web composition has visible scope disclaimer",
+          "value": true
+        },
+        {
+          "name": "Web links phone and TV adaptations",
+          "value": true
+        },
+        {
+          "name": "Web composition responsive 320 light",
+          "value": true
+        },
+        {
+          "name": "Web composition responsive 768 light",
+          "value": true
+        },
+        {
+          "name": "Web composition responsive 1440 light",
+          "value": true
+        },
+        {
+          "name": "Web composition responsive 320 dark",
+          "value": true
+        },
+        {
+          "name": "Web composition responsive 768 dark",
+          "value": true
+        },
+        {
+          "name": "Web composition responsive 1440 dark",
+          "value": true
+        },
+        {
+          "name": "phone adaptation and generic composition disclaimers",
+          "value": true
+        },
+        {
+          "name": "phone reference image loads",
+          "value": true
+        },
+        {
+          "name": "phone component scale",
+          "value": true
+        },
+        {
+          "name": "phone feedback remains local",
+          "value": true
+        },
+        {
+          "name": "phone specimen responsive 320 light",
+          "value": true
+        },
+        {
+          "name": "phone specimen responsive 768 light",
+          "value": true
+        },
+        {
+          "name": "phone specimen responsive 1440 light",
+          "value": true
+        },
+        {
+          "name": "phone specimen responsive 320 dark",
+          "value": true
+        },
+        {
+          "name": "phone specimen responsive 768 dark",
+          "value": true
+        },
+        {
+          "name": "phone specimen responsive 1440 dark",
+          "value": true
+        },
+        {
+          "name": "phone specimen 200% text",
+          "value": true
+        },
+        {
+          "name": "TV neutral scope disclaimer",
+          "value": true
+        },
+        {
+          "name": "TV reference canvas fits",
+          "value": true
+        },
+        {
+          "name": "TV initial keyboard focus",
+          "value": true
+        },
+        {
+          "name": "TV neutral modal opens",
+          "value": true
+        },
+        {
+          "name": "TV modal restores focus",
+          "value": true
+        },
+        {
+          "name": "TV remote focus moves",
+          "value": true
+        },
+        {
+          "name": "TV status feedback",
+          "value": true
+        },
+        {
+          "name": "TV focus does not select",
+          "value": true
+        },
+        {
+          "name": "TV confirmation changes selection",
+          "value": true
+        },
+        {
+          "name": "TV row opens neutral detail",
+          "value": true
+        },
+        {
+          "name": "TV row focus restored",
+          "value": true
+        },
+        {
+          "name": "TV return to primary sample",
+          "value": true
+        },
+        {
+          "name": "TV light theme",
+          "value": true
+        },
+        {
+          "name": "TV 200% text",
+          "value": true
+        },
+        {
+          "name": "TV narrow reference",
+          "value": true
+        },
+        {
+          "name": "TV reduced motion focus",
+          "value": true
+        }
+      ],
+      "errors": []
+    }
+  }
+}

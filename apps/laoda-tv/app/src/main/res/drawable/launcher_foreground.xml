@@ -1,0 +1,7 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="16dp">
+    <!-- Preserve the existing icon frame; 5% per side makes the art 90% size. -->
+    <inset android:inset="5%">
+        <bitmap android:src="@drawable/launcher_art" android:gravity="fill" />
+    </inset>
+</inset>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="system" data-density="compact"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>牢大中枢</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/universal.css"><link rel="stylesheet" href="/hub.css">
+<script type="module" src="/hub.js"></script><script defer src="/harness.js"></script></head><body>
+<header class="hub-header">
+<svg viewBox="0 0 24 24" role="img" aria-label="牢大中枢"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+<div class="hub-module-switcher">
+<button id="module-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="module-menu" aria-label="切换中枢模块，当前：对话"><span id="module-label">对话</span><svg class="module-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<nav id="module-menu" class="ul-menu hub-module-menu" role="menu" aria-label="切换中枢模块" hidden><p class="module-menu-label" role="presentation">中枢模块</p><button role="menuitemradio" aria-checked="true" tabindex="-1" data-module="harness" aria-current="page"><span>对话</span><span class="module-check" aria-hidden="true">✓</span></button><button role="menuitemradio" aria-checked="false" tabindex="-1" data-module="proxy"><span>模型代理</span><span class="module-check" aria-hidden="true">✓</span></button><button role="menuitemradio" aria-checked="false" tabindex="-1" data-module="home"><span>家庭</span><span class="module-check" aria-hidden="true">✓</span></button><button role="menuitemradio" aria-checked="false" tabindex="-1" data-module="settings"><span>模块设置</span><span class="module-check" aria-hidden="true">✓</span></button></nav>
+</div>
+<div id="conversation-toolbar" class="conversation-toolbar">
+<button id="menu" class="icon ul-icon-button" aria-label="收起会话侧栏" aria-controls="conversation-sidebar" aria-expanded="true" title="收起会话侧栏"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button><div id="title">新对话</div><button id="processButton" aria-label="运行中的程序" title="运行中的程序" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><span class="process-label">进程</span><span class="process-count" id="process-count">0</span></button><label id="model"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg><span>连接中</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg><select id="modelSelect" aria-label="切换模型" disabled></select></label>
+</div>
+<label class="theme-field"><span class="ul-sr">外观</span><select id="theme" class="ul-select ul-input" aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+</header>
+<div class="hub-content"><div id="global-error" class="global-feedback" role="alert" hidden></div>
+<section id="harness-view" class="module" aria-label="对话">
+<svg class="symbol-definitions" aria-hidden="true"><defs>
+<symbol id="brand" viewBox="0 0 32 32"><path d="M3 8 10 4v10l12-7v13l-7 4v-6L3 25zm19 14 7-4v7l-7 4zM15 8V3l5 2z"/></symbol>
+<symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="modelIcon" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" fill="currentColor" rx="1"/></symbol>
+<symbol id="bubble" viewBox="0 0 24 24"><path d="M5 17a9 9 0 1 1 4 3l-6 1z"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 15h10l1-15M10 6V3h4v3m-4 4v7m4-7v7"/></symbol>
+</defs></svg>
+<aside id="conversation-sidebar" aria-label="会话侧栏">
+<div class="brand">会话<button class="icon" id="closeMenu" aria-label="关闭会话侧栏"><svg><use href="#panel"/></svg></button></div>
+<button id="new"><svg><use href="#plus"/></svg>新建对话</button>
+<div class="historyLabel">最近对话</div>
+<nav id="history" aria-label="对话历史"></nav>
+<div id="service"><div class="serverIcon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1M7 17.5h1"/></svg></div><div><div id="provider">Harness</div><small><i class="dot"></i><span id="connection">连接中</span></small></div></div>
+</aside>
+<button id="overlay" aria-label="收起会话侧栏" tabindex="-1"></button>
+<main class="fresh">
+<div id="scroll"><div id="messages" role="log"></div></div>
+<section class="wrap">
+<div id="welcome">
+
+<h1>今天想聊点什么？</h1>
+</div>
+<div id="error" role="alert" hidden></div>
+<div id="unsaved" role="alert" class="error" hidden>对话未能保存到磁盘，重启前请检查磁盘空间和文件权限。</div>
+<form id="composer">
+<textarea id="prompt" aria-label="消息" rows="1" placeholder="输入消息…" maxlength="32768"></textarea>
+<div id="generation">
+<label title="选择“由上游决定”时，Harness 不指定推理深度，实际档位取决于代理或模型。">推理深度 <select class="ul-select" id="effort" disabled><option value="">由上游决定</option></select></label>
+<label title="Fast 模式可能额外计费，需上游支持，不保证固定倍速">速度 <select class="ul-select" id="speed"><option value="">默认</option><option value="priority">Fast</option></select></label>
+</div>
+<div class="bar"><span id="tool-status" class="ul-muted" role="status"></span><span class="note">Enter 发送 · Shift + Enter 换行</span>
+<span id="progress" role="status" hidden></span>
+<button id="submit" disabled aria-label="发送"><svg><use href="#arrow"/></svg></button></div>
+</form>
+<div id="context"><progress aria-label="上下文窗口用量" hidden></progress><span></span><button id="compact" title="压缩历史，也可输入 /compact 加关注点" disabled>压缩</button></div>
+</section>
+</main>
+<dialog id="processPanel"><button id="closePanel">关闭</button><h2>运行中的程序</h2><p id="noProcesses">当前没有运行中的程序。已结束的执行记录保留在原对话中。</p><div id="processRows"></div></dialog>
+</section>
+<section id="proxy-view" class="module page" aria-labelledby="proxy-title" hidden>
+<header class="page-heading"><div><p class="eyebrow">模型连接</p><h1 id="proxy-title">模型代理</h1><p class="ul-muted">让其他客户端使用这台电脑的模型访问能力。</p></div><span id="proxy-status" role="status">正在加载</span></header>
+<div class="spread"><p id="proxy-error" class="error" role="alert"></p><button id="proxy-toggle" class="ul-button" disabled>启用代理</button><button data-open-settings class="ul-button text">配置代理</button></div>
+<section class="section"><div class="spread"><h2>接入配置</h2><button id="catalog-refresh" class="ul-button secondary">刷新模型</button></div>
+<div class="form-grid"><label class="ul-field">客户端可访问的 API 地址<input class="ul-input" id="proxy-address" type="url" placeholder="http://127.0.0.1:8789/v1" spellcheck="false"></label><label class="ul-field">客户端<select class="ul-select ul-input" id="client"><option value="codex">Codex CLI</option><option value="desktop">ChatGPT Desktop</option><option value="pi">Pi</option><option value="opencode">OpenCode</option><option value="curl">cURL</option></select></label></div>
+<p class="ul-muted">地址仅用于生成配置。跨设备使用时填写客户端能访问的地址；对话和工具仍在客户端运行。</p>
+<div class="form-grid section-small"><label class="ul-field">模型（Pi / OpenCode 可多选）<select class="ul-input" id="proxy-models" multiple size="5" aria-describedby="catalog-status"></select></label><label class="ul-field">或手动填写模型 ID<input class="ul-input" id="manual-model" placeholder="使用上游支持的模型 ID" spellcheck="false"><span id="catalog-status" class="ul-muted" role="status">启用代理后可读取模型目录。</span></label></div>
+<div class="spread section-small"><h2>配置预览</h2><div class="ul-inline"><button id="config-download" class="ul-button text" disabled>下载</button><button id="config-copy" class="ul-button secondary" disabled>复制配置</button></div></div><pre id="config-preview" class="code-preview" tabindex="0"></pre><p id="config-error" class="error" role="alert"></p><p class="ul-muted" id="config-help"></p></section></section>
+<section id="home-view" class="module page" aria-labelledby="home-title" hidden><header class="page-heading"><div><p class="eyebrow">家庭与设备</p><h1 id="home-title">家庭</h1><p class="ul-muted" id="home-mode">正在加载</p></div><button id="family-refresh" class="ul-button secondary">刷新设备</button></header>
+<div class="ul-inline"><button id="family-login" class="ul-button" disabled>登录米家</button><a id="family-authorize" class="ul-button secondary" target="_blank" rel="noopener noreferrer" hidden>打开授权页面</a><button id="family-sync" class="ul-button secondary" disabled>同步家庭</button></div><p id="family-feedback" role="status" class="ul-muted section-small"></p><div id="devices" class="section"></div>
+<section class="section"><h2>家庭任务</h2><p class="ul-muted">查询设备或提交家庭指令；需要确认的操作会在此处等待。</p><form id="home-form" class="ul-stack section-small"><div class="form-grid"><label class="ul-field">执行范围<select id="home-select" class="ul-select ul-input"><option value="">独立对话</option></select></label><label class="ul-field">推理模型<select id="home-model" class="ul-select ul-input"></select></label></div><label class="ul-field">指令<textarea id="home-input" class="ul-input" rows="3" maxlength="2048" required placeholder="查询客厅灯"></textarea></label><div class="spread"><span id="home-hint" class="ul-muted"></span><button id="home-submit" class="ul-button" disabled>运行任务</button></div></form>
+<div id="home-result" class="section-small" hidden><div class="spread"><h3 id="home-phase" role="status"></h3><button id="home-cancel" class="ul-button text">停止任务</button></div><pre id="home-output"></pre><div id="home-choices" class="ul-inline"></div><div id="home-approval" class="section-small" hidden><p id="home-target"></p><div class="ul-inline"><button id="home-yes" class="ul-button">确认操作</button><button id="home-no" class="ul-button secondary">拒绝操作</button></div></div></div><p id="home-error" class="error" role="alert"></p></section></section>
+<section id="settings-view" class="module page" aria-labelledby="settings-title" hidden><header class="page-heading"><div><p class="eyebrow">模块管理</p><h1 id="settings-title">模块设置</h1><p class="ul-muted">设置保存在本机，重启后恢复已启用的模块。</p></div></header>
+<p id="storage-location" class="ul-muted section-small"></p><form id="settings-form" class="ul-stack"><label class="ul-field appearance-setting">外观<select id="theme-settings" class="ul-select ul-input" aria-label="设置外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><section><h2>模型代理</h2><label class="check"><input type="checkbox" id="set-proxy-enabled"> 启用模型代理</label><div class="form-grid"><label class="ul-field">监听地址<input id="set-proxy-bind" class="ul-input" required placeholder="127.0.0.1:8789"></label><label class="ul-field">独立客户端密钥<input id="set-proxy-key" class="ul-input" type="password" minlength="16" required autocomplete="off"></label><label class="ul-field">Codex 配置目录<input id="set-codex-home" class="ul-input" required></label><label class="ul-field">Profile（可选）<input id="set-profile" class="ul-input"></label><label class="ul-field">Codex 程序<input id="set-codex-bin" class="ul-input" required></label><label class="ul-field">上游读取超时（秒）<input id="set-timeout" class="ul-input" type="number" min="1" max="3600" required></label></div><p class="ul-muted section-small">默认读取本机 Codex 的文件登录与提供商配置，ChatGPT 登录过期时调用 Codex 续期。仅存在系统钥匙串中的凭据，需要先在本机执行文件登录。HTTP 跨设备访问请配合可信网络或加密隧道。</p></section>
+<section class="section"><h2>Harness</h2><label class="check"><input type="checkbox" id="set-harness-enabled"> 启用对话服务</label><div class="form-grid"><label class="ul-field">模型来源<select id="set-source" class="ul-select ul-input"><option value="proxy">使用 Hub 模型代理</option><option value="file">使用 models.json</option></select></label><label class="ul-field">默认模型（可选）<input id="set-model" class="ul-input" placeholder="默认使用目录第一项"></label><label class="ul-field" data-file-setting>模型配置文件<input id="model-config-path" class="ul-input" readonly></label><label class="ul-field" data-file-setting>Provider（多提供商时填写）<input id="set-provider" class="ul-input"></label><label class="ul-field">每条消息最多请求模型次数<input id="set-steps" class="ul-input" type="number" min="1" max="1024" required></label></div><label class="check section-small"><input id="set-tools" type="checkbox"> 启用本机文件、Shell 与后台进程工具</label><p class="tool-notice">开启工具后，模型可直接修改文件并以当前用户身份执行命令；相对路径从默认文件目录开始，绝对路径可访问其他位置。停止生成不会撤销已经完成的操作。</p></section>
+<section class="section"><h2>家庭模块</h2><p id="settings-home" class="ul-muted"></p><p class="ul-muted">使用 LAODA_AGENT=local、demo 或 responses 选择家庭任务模式，使用 MIOT_PROFILE 配置米家接入，修改后重启中枢。</p></section>
+<div class="save-row"><span id="settings-feedback" role="status"></span><button id="settings-save" class="ul-button" type="submit">保存并应用</button></div><p class="ul-muted">有正在生成的回复或后台程序时，请先停止后再修改。配置失败会恢复之前的模块设置。</p></form></section></div><div id="toast" class="ul-toast" role="status" hidden></div></body></html>

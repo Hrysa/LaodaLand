@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>Universal Language v2 · TV 控件与焦点适配</title>
+<link rel="stylesheet" href="universal.css"><link rel="stylesheet" href="tv.css"><script src="tv.js" defer></script>
+</head><body>
+<div class="tv-sheet">
+<header class="tv-header"><a href="index.html" data-focus-row="0">← 组件手册</a><span>跨端适配 / TV</span><button id="tv-theme" data-focus-row="0" aria-pressed="true">浅色外观</button></header>
+<main>
+<div class="tv-intro"><h1>TV · 控件尺度与焦点</h1><p>仅验证观看距离、留白、控件状态与方向键交互，不是统一布局要求。</p></div>
+<section class="tv-spec" aria-labelledby="tv-action-heading"><div><h2 id="tv-action-heading">操作</h2><p>24sp 正文 · 64dp 控件</p></div><div class="tv-sample"><div class="tv-inline"><button class="ul-button" id="tv-primary" data-focus-row="1">主要操作</button><button class="ul-button secondary" data-focus-row="1" id="tv-secondary">次要操作</button><button class="ul-button" disabled>禁用操作</button></div><p class="tv-feedback" id="tv-feedback" role="status">示例操作仅在本页反馈。</p></div></section>
+<section class="tv-spec" aria-labelledby="tv-selection-heading"><div><h2 id="tv-selection-heading">焦点与选中</h2><p>3dp 焦点环 · 5dp 偏移</p></div><div class="tv-sample"><div class="tv-inline" role="group" aria-label="选中状态示例"><button class="tv-choice" data-focus-row="2" data-choice="一" aria-pressed="true">选项一</button><button class="tv-choice" data-focus-row="2" data-choice="二" aria-pressed="false">选项二</button><button class="tv-choice" data-focus-row="2" data-choice="三" aria-pressed="false">选项三</button></div><p class="tv-feedback" id="tv-selection" role="status">已选：选项一。焦点移动不改变选择，确认后生效。</p></div></section>
+<section class="tv-spec" aria-labelledby="tv-row-heading"><div><h2 id="tv-row-heading">列表与辅助信息</h2><p>88dp 行高 · 20sp 辅助文字</p></div><div class="tv-sample tv-list"><button class="tv-row" data-focus-row="3" data-detail="示例条目一"><span><strong>示例条目一</strong><small>主要文字与辅助说明保持清晰层级。</small></span><span aria-hidden="true">›</span></button><button class="tv-row" data-focus-row="4" data-detail="示例条目二"><span><strong>示例条目二</strong><small>长文本允许换行，焦点随滚动保持可见。</small></span><span aria-hidden="true">›</span></button></div></section>
+</main>
+<footer class="tv-footer"><span>方向键移动 · Enter 确认 · Esc 返回</span><span>页面边距 80 / 56 · 分组间距 40</span></footer>
+</div>
+<dialog id="tv-dialog" aria-labelledby="tv-dialog-title" aria-describedby="tv-dialog-copy"><h2 id="tv-dialog-title">浮层状态示例</h2><p id="tv-dialog-copy">仅展示浮层、关闭操作及焦点恢复，不包含应用业务。</p><button class="ul-button" id="tv-close" autofocus>关闭示例</button></dialog>
+</body></html>

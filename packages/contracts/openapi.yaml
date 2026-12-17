@@ -1,0 +1,774 @@
+openapi: 3.1.0
+info:
+  title: 牢大中枢 API
+  version: 0.1.0
+  description: 兼容模式提供 HTTP 和送达回执。启用 Agent 执行模式后改用 HTTPS，配对后使用手机凭据。模型代理为 Hub 独立模块，默认在 8789 端口提供接口，使用独立的代理密钥。
+servers:
+  - url: http://localhost:8787
+    description: 兼容模式
+  - url: https://localhost:8787
+    description: 执行模式，证书指纹由二维码提供
+security:
+  - {}
+  - pairedPhone: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: 服务健康状态与能力开关
+      responses:
+        '200':
+          description: 中枢已启动
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /v1/devices:
+    get:
+      operationId: listDevices
+      summary: 查询家庭设备；米家未配置时返回空列表，登录后首次读取触发同步
+      responses:
+        '200':
+          description: 家庭设备列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Device'
+  /v1/devices/{id}/commands:
+    post:
+      operationId: sendDeviceCommand
+      summary: 写入属性或调用动作；未配置米家时返回 501
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  minLength: 1
+                  description: 支持 set_property 或 invoke_action；不能仅包含空白。
+                  examples: [set_property, invoke_action]
+                siid:
+                  type: integer
+                  minimum: 1
+                piid:
+                  type: integer
+                  minimum: 1
+                aiid:
+                  type: integer
+                  minimum: 1
+                value: {}
+                in:
+                  type: array
+                  maxItems: 150
+                  items: {}
+      responses:
+        '200':
+          $ref: '#/components/responses/ControlResult'
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+        '400':
+          $ref: '#/components/responses/BadInput'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidJSONFields'
+        '501':
+          description: 尚未配置设备适配器
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: device_adapter_not_configured
+                message: 尚未接入家庭设备适配器，未执行任何设备操作
+  /v1/integrations/xiaomi:
+    get:
+      operationId: getXiaomiStatus
+      summary: 查询米家配置、登录会话与同步时间；不进行在线探测
+      responses:
+        '200':
+          description: 会话元数据，不包含令牌；push_supported 和 local_gateway_supported 当前为 false
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configured, authenticated, push_supported, local_gateway_supported]
+                properties:
+                  configured: {type: boolean}
+                  authenticated: {type: boolean}
+                  expires_at: {type: [integer, 'null']}
+                  synced_at: {type: [integer, 'null']}
+                  device_count: {type: integer}
+                  transport: {type: string, const: cloud_http}
+                  push_supported: {type: boolean, const: false}
+                  local_gateway_supported: {type: boolean, const: false}
+  /v1/integrations/xiaomi/authorize:
+    post:
+      operationId: authorizeXiaomi
+      summary: 创建小米登录链接；原集成兼容配置不要求普通用户申请 Client ID
+      responses:
+        '200':
+          description: 建立有效期 300 秒的待授权流程，完成后消费；兼容配置的 state 按稳定设备标识计算
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expires_in]
+                properties:
+                  url: {type: string, format: uri}
+                  expires_in: {type: integer, const: 300}
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /v1/integrations/xiaomi/callback:
+    get:
+      operationId: completeXiaomiOAuthQuery
+      summary: 接收小米 OAuth 回调，不记录查询参数
+      parameters:
+        - {name: state, in: query, required: true, schema: {type: string}}
+        - {name: code, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginResult'
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+    post:
+      operationId: completeXiaomiOAuthJSON
+      summary: 使用 JSON 提交授权结果
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state, code]
+              properties:
+                state: {type: string}
+                code: {type: string}
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginResult'
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /api/webhook/laoda-zhongshu:
+    get:
+      operationId: completeXiaomiOAuthCompatiblePath
+      summary: 原集成 homeassistant.local:8123 域名下的兼容回调路径
+      parameters:
+        - {name: state, in: query, required: true, schema: {type: string}}
+        - {name: code, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginResult'
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /api/webhook/{webhook_id}:
+    get:
+      operationId: completeXiaomiOAuthNumericWebhook
+      summary: 兼容配置的数字 webhook 回调路径
+      parameters:
+        - {name: webhook_id, in: path, required: true, schema: {type: string}}
+        - {name: state, in: query, required: true, schema: {type: string}}
+        - {name: code, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginResult'
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /v1/integrations/xiaomi/logout:
+    post:
+      operationId: logoutXiaomi
+      summary: 清除本机会话和缓存；不代替小米账号中的授权撤销
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginResult'
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /v1/integrations/xiaomi/sync:
+    post:
+      operationId: syncXiaomiDevices
+      summary: 同步选定家庭的房间和设备，返回完整元数据
+      responses:
+        '200':
+          description: 家庭和设备快照，不包含令牌、Wi-Fi 及设备所有者信息
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [homes, devices, synced_at]
+                properties:
+                  homes: {type: array, items: {type: object}}
+                  devices: {type: array, items: {type: object}}
+                  synced_at: {type: [integer, 'null']}
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /v1/integrations/xiaomi/inventory:
+    get:
+      operationId: getXiaomiInventory
+      summary: 返回家庭、房间与设备元数据缓存；首次读取时同步
+      responses:
+        '200':
+          description: 家庭和设备快照，不包含令牌
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [homes, devices, synced_at]
+                properties:
+                  homes: {type: array, items: {type: object}}
+                  devices: {type: array, items: {type: object}}
+                  synced_at: {type: [integer, 'null']}
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /v1/homes:
+    get:
+      operationId: listHomes
+      summary: 查询选定的米家家庭与房间
+      responses:
+        '200':
+          description: 家庭列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [homes]
+                properties:
+                  homes: {type: array, items: {type: object}}
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /v1/devices/{id}/specification:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getDeviceSpecification
+      summary: 查询并缓存原始 MIoT 能力定义；不向 Spec 主机发送账号令牌
+      responses:
+        '200':
+          description: 设备类型与服务、属性、动作、事件定义
+          content:
+            application/json:
+              schema: {type: object, required: [type, services]}
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /v1/devices/{id}/properties/read:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: readDeviceProperties
+      summary: 批量读取属性；siid/piid 必须来自该设备能力定义
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [properties]
+              properties:
+                properties:
+                  type: array
+                  minItems: 1
+                  maxItems: 150
+                  uniqueItems: true
+                  items:
+                    $ref: '#/components/schemas/PropertyId'
+      responses:
+        '200':
+          $ref: '#/components/responses/ControlResult'
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /v1/devices/{id}/properties/write:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: writeDeviceProperties
+      summary: 批量写入属性，失败不自动重放
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [properties]
+              properties:
+                properties:
+                  type: array
+                  minItems: 1
+                  maxItems: 150
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [siid, piid, value]
+                    properties:
+                      siid: {type: integer, minimum: 1}
+                      piid: {type: integer, minimum: 1}
+                      value: {}
+      responses:
+        '200':
+          $ref: '#/components/responses/ControlResult'
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /v1/devices/{id}/actions:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: invokeDeviceAction
+      summary: 执行动作，保持输入值顺序；失败不自动重放
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [siid, aiid]
+              properties:
+                siid: {type: integer, minimum: 1}
+                aiid: {type: integer, minimum: 1}
+                in: {type: array, maxItems: 150, items: {}}
+      responses:
+        '200':
+          $ref: '#/components/responses/ControlResult'
+        default:
+          $ref: '#/components/responses/XiaomiFailure'
+  /v1/pair:
+    post:
+      operationId: pairPhone
+      summary: 仅在执行模式下，用一次性二维码配对
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string}
+      responses:
+        '200':
+          description: 配对成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: {type: string}
+        '401':
+          description: 配对码无效、已使用或过期
+  /v1/models:
+    servers: [{url: http://127.0.0.1:8789, description: Hub Proxy 独立监听端口}]
+    get:
+      operationId: listUpstreamModels
+      security: [{proxyKey: []}]
+      summary: Hub 模型代理，使用主机 Codex 登录或自定义 Responses 提供商
+      responses:
+        '200':
+          description: 上游响应
+        '401':
+          description: 代理客户端密钥失效
+  /v1/codex-models:
+    servers: [{url: http://127.0.0.1:8789, description: Hub Proxy 独立监听端口}]
+    get:
+      operationId: nativeUpstreamModels
+      security: [{proxyKey: []}]
+      summary: Hub 模型代理，使用主机 Codex 登录或自定义 Responses 提供商
+      responses:
+        '200':
+          description: 上游响应
+        '401':
+          description: 代理客户端密钥失效
+  /v1/responses:
+    servers: [{url: http://127.0.0.1:8789, description: Hub Proxy 独立监听端口}]
+    post:
+      operationId: upstreamResponses
+      security: [{proxyKey: []}]
+      summary: Hub 模型代理，使用主机 Codex 登录或自定义 Responses 提供商
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: 上游响应
+        '401':
+          description: 代理客户端密钥失效
+  /v1/responses/compact:
+    servers: [{url: http://127.0.0.1:8789, description: Hub Proxy 独立监听端口}]
+    post:
+      operationId: compactUpstreamResponses
+      security: [{proxyKey: []}]
+      summary: Hub 模型代理，使用主机 Codex 登录或自定义 Responses 提供商
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: 上游响应
+        '401':
+          description: 代理客户端密钥失效
+  /v1/agent/models:
+    get:
+      operationId: agentModels
+      security: [{pairedPhone: []}]
+      summary: 查询可用模型和中枢默认值
+      responses:
+        '200':
+          description: 可用模型
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [models, selected]
+                properties:
+                  models: {type: array, items: {type: string}}
+                  selected: {type: string}
+        '428':
+          description: 家庭推理模型未配置
+  /v1/agent/runs:
+    post:
+      operationId: startRun
+      security: [{pairedPhone: []}]
+      summary: 提交家庭执行任务
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, instruction, source]
+              properties:
+                id: {type: string, pattern: '^[0-9a-f]{32}$'}
+                instruction: {type: string, minLength: 1, maxLength: 2048}
+                source: {type: string, enum: [text, voice]}
+                home_id: {type: string, description: 本地规则必填。模型模式下省略或传空字符串表示独立对话，不提供设备工具}
+                model: {type: string, description: 单次任务指定目录内的模型，未传则跟随中枢}
+      responses:
+        '202':
+          description: 指令已接收，execution_status 为 running，查询任务获取最终结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstructionReceipt'
+        '409':
+          description: ID 已使用，请查询原任务
+        '422':
+          description: 请求字段无效或家庭不可用
+        '429':
+          description: 已有四个任务在处理
+  /v1/agent/runs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/RunID'
+    get:
+      operationId: getRun
+      security: [{pairedPhone: []}]
+      summary: 查询当前手机提交的任务
+      responses:
+        '200':
+          description: 任务状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRun'
+        '404':
+          description: 当前手机下没有此任务
+  /v1/agent/runs/{id}/decision:
+    parameters:
+      - $ref: '#/components/parameters/RunID'
+    post:
+      operationId: decideRun
+      security: [{pairedPhone: []}]
+      summary: 确认或拒绝待处理的灯光开关
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, accept]
+              properties:
+                revision: {type: integer, minimum: 1}
+                accept: {type: boolean}
+      responses:
+        '200':
+          $ref: '#/components/responses/RunAck'
+        '409':
+          description: 审批已过期或版本不符
+  /v1/agent/runs/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/RunID'
+    post:
+      operationId: cancelRun
+      security: [{pairedPhone: []}]
+      summary: 请求取消任务，无法撤销已经发出的操作
+      responses:
+        '200':
+          $ref: '#/components/responses/RunAck'
+        '409':
+          description: 任务已经结束
+  /v1/agent/tasks:
+    post:
+      operationId: submitAgentTask
+      summary: 接收语音或文字指令并返回送达回执；当前不执行、不排队、不持久化
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instruction]
+              properties:
+                instruction:
+                  type: string
+                  minLength: 1
+                  maxLength: 2048
+                  description: 用户指令，首尾空白会去除；不能仅包含空白。
+                source:
+                  type: string
+                  enum: [text, voice]
+                  default: text
+      responses:
+        '202':
+          description: 已收到指令；execution_status=not_configured 明确表示本次未执行，不代表将来会自动执行。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstructionReceipt'
+        '400':
+          $ref: '#/components/responses/BadInput'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidJSONFields'
+        '500':
+          description: 中枢时间异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          description: 暂时无法生成回执
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  requestBodies:
+    Empty:
+      required: true
+      content:
+        application/json:
+          schema: {type: object, example: {}}
+  securitySchemes:
+    proxyKey:
+      type: http
+      scheme: bearer
+      description: 仅 responses 模式的独立网关密钥
+    pairedPhone:
+      type: http
+      scheme: bearer
+  parameters:
+    RunID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[0-9a-f]{32}$'}
+  schemas:
+    AgentRun:
+      type: object
+      required: [id, revision, status, text, approval]
+      properties:
+        id: {type: string}
+        revision: {type: integer, minimum: 1}
+        status:
+          type: string
+          enum: [running, waiting, completed, cancelled, failed, budget_exceeded, needs_review]
+        model: {type: string}
+        tokens: {type: integer, minimum: 0}
+        steps: {type: integer, minimum: 0}
+        text: {type: string, description: 独立对话运行时为流式预览。任务结果，completed 也可表示拒绝、需要选择设备或未执行}
+        approval:
+          type: [object, 'null']
+          required: [target, 'on', expires_at]
+          properties:
+            target: {type: string}
+            'on': {type: boolean}
+            expires_at: {type: integer, description: Unix 秒时间戳}
+    InstructionReceipt:
+      type: object
+      required: [id, instruction, source, status, execution_status, received_at, message]
+      properties:
+        id: {type: string, pattern: '^[0-9a-f]{32}$'}
+        instruction: {type: string, minLength: 1, maxLength: 2048}
+        source: {type: string, enum: [text, voice]}
+        status: {type: string, const: received}
+        execution_status: {type: string, enum: [not_configured, running]}
+        choices: {type: array, items: {type: string}, description: 多个匹配设备对应的完整候选指令}
+        received_at: {type: integer, description: 接收时的 Unix 秒时间戳}
+        message: {type: string}
+    Health:
+      type: object
+      required: [status, service, version, capabilities]
+      properties:
+        status:
+          type: string
+          const: ok
+        service:
+          type: string
+          const: 牢大中枢
+        version:
+          type: string
+        capabilities:
+          type: object
+          required: [device_control, agent_execution, agent_input]
+          properties:
+            device_control:
+              type: boolean
+              description: 已启用米家并存在登录会话时为 true；不代表实时设备在线。
+            agent_execution:
+              type: boolean
+              description: 启用执行模式时为 true。
+            agent_mode:
+              type: string
+              enum: [local, demo, responses]
+            agent_input:
+              type: boolean
+              const: true
+              description: 支持接收指令并返回送达回执，与执行能力分开报告。
+    Device:
+      type: object
+      required: [id, name, room, state]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        room:
+          type: string
+        state:
+          type: string
+    PropertyId:
+      type: object
+      additionalProperties: false
+      required: [siid, piid]
+      properties:
+        siid: {type: integer, minimum: 1}
+        piid: {type: integer, minimum: 1}
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+  responses:
+    RunAck:
+      description: 请求已接受，最终结果请查询任务
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id]
+            properties:
+              id: {type: string}
+    LoginResult:
+      description: 登录或退出结果；登录成功不自动同步设备
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [authenticated]
+            properties:
+              authenticated: {type: boolean}
+              message: {type: string}
+    ControlResult:
+      description: 获得完整响应，检查 success 和各项 code；200 不保证设备执行成功
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success]
+            properties:
+              success: {type: boolean}
+              results:
+                type: array
+                items:
+                  type: object
+                  required: [did, siid, piid, code]
+                  properties:
+                    did: {type: string}
+                    siid: {type: integer}
+                    piid: {type: integer}
+                    code: {type: integer}
+                    value: {}
+              result:
+                type: object
+                required: [did, siid, aiid, code, out]
+                properties:
+                  did: {type: string}
+                  siid: {type: integer}
+                  aiid: {type: integer}
+                  code: {type: integer}
+                  out: {type: array, items: {}}
+    XiaomiFailure:
+      description: 400 参数错误；401 未登录/授权失效；404 未同步设备；413/415/422 请求格式错误；500 存储失败；502 上游异常；503 未配置；504 超时（写入结果可能未知）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+        text/plain:
+          schema: {type: string}
+    BadInput:
+      description: 空白输入返回 JSON ApiError；JSON 语法错误返回 Axum 的纯文本错误。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+        text/plain:
+          schema:
+            type: string
+    BodyTooLarge:
+      description: 请求体超过 16 KiB
+      content:
+        text/plain:
+          schema:
+            type: string
+    UnsupportedMediaType:
+      description: Content-Type 必须为 application/json
+      content:
+        text/plain:
+          schema:
+            type: string
+    InvalidJSONFields:
+      description: JSON 缺失必需字段或字段类型错误
+      content:
+        text/plain:
+          schema:
+            type: string
+

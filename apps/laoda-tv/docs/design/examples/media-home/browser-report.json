@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-17",
+  "browser": "Microsoft Edge headless, macOS",
+  "scope": "历史浏览器检查；资料归属整理不代表重新测试原生应用。",
+  "groups": {
+    "catalogAndTV": {
+      "checks": [
+        {
+          "name": "TV layout fits reference canvas",
+          "value": true
+        },
+        {
+          "name": "TV has initial visible focus",
+          "value": true
+        },
+        {
+          "name": "TV down to main action",
+          "value": true
+        },
+        {
+          "name": "TV confirm enters content row",
+          "value": true
+        },
+        {
+          "name": "TV left edge clamps",
+          "value": true
+        },
+        {
+          "name": "TV detail opens",
+          "value": true
+        },
+        {
+          "name": "TV detail restores focus",
+          "value": true
+        },
+        {
+          "name": "TV back restores selected tab",
+          "value": true
+        },
+        {
+          "name": "TV light theme",
+          "value": true
+        },
+        {
+          "name": "TV 200% text no horizontal overflow",
+          "value": true
+        },
+        {
+          "name": "TV small viewport adapts",
+          "value": true
+        },
+        {
+          "name": "TV reduced motion focus",
+          "value": true
+        }
+      ],
+      "errors": []
+    },
+    "relocationFollowup": {
+      "checks": [
+        {
+          "name": "moved TV application prototype loads shared CSS",
+          "value": true
+        },
+        {
+          "name": "moved TV application scope visible",
+          "value": true
+        }
+      ],
+      "errors": []
+    }
+  }
+}

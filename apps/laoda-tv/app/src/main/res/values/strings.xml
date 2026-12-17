@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">牢大电视</string>
+    <string name="home_guard_name">牢大电视 Home 兼容</string>
+    <string name="home_guard_description">用于小米电视：系统桌面出现时返回牢大电视。仅监听小米桌面的窗口切换，不读取页面内容，不拦截按键。可在牢大电视的设置里关闭。</string>
+</resources>

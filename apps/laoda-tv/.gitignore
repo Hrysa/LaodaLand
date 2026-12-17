@@ -1,0 +1,24 @@
+# Archived application; not part of the active source tree
+/old/
+
+# Android Studio, Gradle and Kotlin local state
+.gradle-user/
+.kotlin/
+.externalNativeBuild/
+.cxx/
+local.properties
+captures/
+
+# Signing and generated packages (keep Gradle wrapper JAR)
+key.properties
+keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+*.apks
+*.idsig
+
+# Local device reports; scripts expect this output directory to exist.
+/docs/validation/*
+!/docs/validation/.gitkeep

@@ -1,0 +1,18 @@
+# SwiftPM and Xcode local state; keep shared schemes and Package.resolved
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.xcarchive/
+*.dSYM/
+*.dSYM.zip
+*.app/
+*.ipa
+
+# Local signing and provisioning
+*.mobileprovision
+*.p12
+*.p8
+*.cer

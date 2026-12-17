@@ -1,0 +1,27 @@
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# Local configuration, runtime data and logs
+.env
+.env.*
+!.env.example
+!.env.*.example
+.laoda/
+.data/
+.signing/
+*.log
+*.log.*
+
+# Shared build and tooling output (keep Cargo.lock)
+target/
+build/
+dist/
+.gradle/
+node_modules/
+__pycache__/
+*.py[cod]
+*.rs.bk

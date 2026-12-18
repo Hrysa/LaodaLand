@@ -26,6 +26,16 @@ pub struct ToolRegistry {
 }
 
 impl ToolRegistry {
+    pub(crate) fn workspace_tools(&self, root: &std::path::Path) -> Result<Self> {
+        let mut registry = Self::default();
+        if self.handlers.contains_key("read_file") {
+            registry.register_files(root)?;
+        }
+        // Processes::scoped installs the managed handlers using this dialect.
+        registry.shell = self.shell;
+        Ok(registry)
+    }
+
     /// Register an object-shaped argument type and its local implementation together.
     pub fn register<T: DeserializeOwned + JsonSchema>(
         &mut self,
@@ -90,5 +100,49 @@ impl ToolRegistry {
             .context("tool execution failed")?;
         drop(active);
         result
+    }
+}
+
+#[cfg(test)]
+mod workspace_tests {
+    use super::*;
+    #[tokio::test]
+    async fn parallel_workspace_roots() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mgr = Processes::new(tmp.path().into(), tmp.path().join("logs"));
+        let mut base = ToolRegistry::default();
+        base.register_files(tmp.path())?;
+        base.shell = Some(if cfg!(windows) {
+            Shell::Pwsh
+        } else {
+            Shell::Bash
+        });
+        let run = async |id: u64| -> Result<()> {
+            let root = tmp.path().join(id.to_string());
+            std::fs::create_dir(&root)?;
+            let tools = mgr
+                .at(root.clone())
+                .scoped(&base.workspace_tools(&root)?, id, |_| {})?;
+            tools
+                .invoke(
+                    "write_file",
+                    json!({"path":"test.txt","content":id.to_string()}),
+                )
+                .await?;
+            let cmd = if cfg!(windows) {
+                "[IO.File]::ReadAllText((Resolve-Path test.txt).Path)"
+            } else {
+                "cat test.txt"
+            };
+            let out = tools.invoke("shell", json!({"command":cmd})).await?;
+            assert_eq!(
+                out["stdout"].as_str().unwrap().trim(),
+                id.to_string(),
+                "{out}"
+            );
+            Ok(())
+        };
+        tokio::try_join!(run(1), run(2))?;
+        Ok(())
     }
 }

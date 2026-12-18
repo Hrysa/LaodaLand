@@ -1,7 +1,7 @@
 use std::{env, net::SocketAddr};
 
 use tokio::net::TcpListener;
-use tracing_subscriber::EnvFilter;
+mod diagnostics;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -22,10 +22,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("支持无参数启动，或 --migrate-from <旧数据目录>".into());
     }
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
+    diagnostics::init(laoda_paths::data_dir()?.join("logs"));
+    serve()
+        .await
+        .inspect_err(|_| tracing::error!("中枢服务异常退出"))
+}
 
+async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let address: SocketAddr = env::var("LAODA_BIND")
         .unwrap_or_else(|_| "0.0.0.0:8787".into())
         .parse()?;

@@ -34,11 +34,15 @@ struct Credentials {
 }
 
 impl Host {
-    pub async fn load(options: Options) -> Result<Arc<Self>> {
+    pub async fn load(mut options: Options) -> Result<Arc<Self>> {
         ensure!(
             (1..=3600).contains(&options.timeout_seconds),
             "上游超时应在 1–3600 秒之间"
         );
+        // Resolve only the running proxy's copy. Keep an empty setting portable.
+        if options.codex_home.as_os_str().is_empty() {
+            options.codex_home = user_home()?.join(".codex");
+        }
         let mut config = read_config(&options.codex_home.join("config.toml")).await?;
         if let Some(profile) = options
             .profile
@@ -328,6 +332,7 @@ impl Host {
         let configured = self.config["model_catalog_json"].as_str();
         let path = configured
             .map(|s| expand_path(s, &self.options.codex_home))
+            .transpose()?
             .unwrap_or_else(|| self.options.codex_home.join("models_cache.json"));
         if let Ok(bytes) = tokio::fs::read(&path).await
             && bytes.len() <= MAX_BODY
@@ -399,19 +404,16 @@ fn insert(headers: &mut HeaderMap, name: &str, value: &str) -> Result<()> {
     );
     Ok(())
 }
-fn expand_path(path: &str, home: &Path) -> PathBuf {
+fn user_home() -> Result<PathBuf> {
+    std::env::home_dir()
+        .filter(|path| path.is_absolute())
+        .context("无法确定用户主目录，请填写 Codex 配置目录")
+}
+fn expand_path(path: &str, home: &Path) -> Result<PathBuf> {
     if let Some(rest) = path.strip_prefix("~/") {
-        std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default()
-            .join(rest)
+        Ok(user_home()?.join(rest))
     } else {
-        let path = PathBuf::from(path);
-        if path.is_absolute() {
-            path
-        } else {
-            home.join(path)
-        }
+        Ok(home.join(path))
     }
 }
 fn expired(headers: &HeaderMap) -> bool {

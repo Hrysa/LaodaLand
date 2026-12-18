@@ -1,5 +1,16 @@
 /* Mobile control specimen; the surrounding page is documentation, not an app shell. */
-.mobile-layout{display:grid;grid-template-columns:minmax(0,390px) minmax(0,1fr);gap:48px;align-items:start;margin-top:24px}.mobile-specimen{font-size:1.0625rem;line-height:1.5;--ul-control-height:48px;--ul-radius-control:14px;--ul-body:1.0625rem;--ul-caption:.8125rem;--ul-select-inset:16px;padding:20px;background:var(--ul-surface);border-radius:20px;min-width:0}.mobile-specimen h2,.mobile-notes h2{margin:0 0 24px;font-size:1.375rem;font-weight:600}.mobile-specimen .ul-input{padding-block:12px;font-size:inherit}.mobile-specimen .ul-button{padding:12px 16px}.mobile-specimen .ul-choice{min-height:48px}.mobile-specimen .ul-state{font-size:.8125rem}.mobile-row{margin-block:24px;min-height:64px;overflow-wrap:anywhere}.mobile-row strong{display:block;font-weight:500}.mobile-row>span{display:block;font-size:.8125rem;color:var(--ul-text-secondary);margin-top:4px}.mobile-notes{min-width:0}.mobile-notes ul{padding-left:20px;line-height:1.7}.mobile-notes li{margin-block:12px}
+.mobile-layout{display:grid;grid-template-columns:minmax(0,390px) minmax(0,1fr);gap:48px;align-items:start;margin-top:24px}
+.mobile-specimen {
+  --ul-radius-selection: 12px; --ul-radius-control: 12px; --ul-radius-compact-surface: 20px;
+  --ul-radius-surface: 28px; --ul-radius-overlay: 32px;
+  --ul-control-height: 48px;
+  --ul-input-padding-x: 19.5px; --ul-input-padding-y: 14.3px;
+  --ul-search-padding-y: var(--ul-input-padding-y);
+  --ul-body: 1.0625rem; --ul-caption: .8125rem;
+  font-size: var(--ul-body); line-height: 1.5; min-width: 0;
+  padding: 20px; background: var(--ul-surface); border-radius: var(--ul-radius-surface);
+}
+.mobile-specimen h2,.mobile-notes h2{margin:0 0 24px;font-size:1.375rem;font-weight:600}.mobile-specimen .ul-input{font-size:inherit}.mobile-specimen .ul-button{padding:12px 16px}.mobile-specimen .ul-choice{min-height:48px}.mobile-specimen .ul-state{font-size:.8125rem}.mobile-row{margin-block:24px;min-height:64px;overflow-wrap:anywhere}.mobile-row strong{display:block;font-weight:500}.mobile-row>span{display:block;font-size:.8125rem;color:var(--ul-text-secondary);margin-top:4px}.mobile-notes{min-width:0}.mobile-notes ul{padding-left:20px;line-height:1.7}.mobile-notes li{margin-block:12px}
 #composition .mobile-layout { display: block; max-width: 390px; }
 #composition h3 { font-size: 1.375rem; font-weight: 600; margin: 0 0 12px; }
 #composition details + h3 { margin-top: 24px; }

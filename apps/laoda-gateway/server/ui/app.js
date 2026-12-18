@@ -14,7 +14,7 @@ const icons = {
   hidden:'M2 2l20 20 M3 10l-1 2q6 9 13 7 M9 5q7-2 13 7l-3 4',
   arrow:'M4 12h16m-6-6 6 6-6 6',
 };
-const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="${icons[name]}"/></svg>`;
+const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="${icons[name]}"/></svg>`;
 const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const badge = (label,kind='')=>`<span class="badge ${kind}">${label}</span>`;
 const metric = (label,n,glyph)=>`<div class="metric"><span class="tile">${icon(glyph)}</span><div><small>${label}</small><strong>${n}</strong></div></div>`;
@@ -23,14 +23,11 @@ const routeTab=()=>location.hash!=='#accounts';
 let state, filter=0, timer, pending, serial=0;
 const dialog=$('dialog');
 for (const el of document.querySelectorAll('[data-host]')) el.textContent=location.host;
-for (const el of document.querySelectorAll('[data-tab]')) el.insertAdjacentHTML('afterbegin',icon(el.dataset.tab));
 $('refresh').innerHTML=icon('refresh');
 $('magnify').innerHTML=icon('search');
 $('chevron').innerHTML=icon('chevron');
 $('cancelX').innerHTML=icon('close');
 $('show').innerHTML=icon('eye');
-$('submitLogin').innerHTML+=icon('arrow');
-$('add').insertAdjacentHTML('afterbegin',icon('plus'));
 if (location.search.startsWith('?flow=')) $('intro').textContent='登录后将自动返回你访问的服务';
 if (location.search==='?expired') $('intro').textContent='授权已过期，请重新打开隧道链接。';
 $('show').onclick=()=>{
@@ -70,7 +67,7 @@ function render(){
   $('add').hidden=routes;
   $('title').textContent=routes?'隧道管理':'账号管理';
   document.title=$('title').textContent+' · Laoda Gateway';
-  document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('active',routes===(el.dataset.tab==='routes')));
+  document.querySelectorAll('nav button').forEach(el=>{ const active=routes===(el.dataset.tab==='routes'); el.classList.toggle('active',active); el.setAttribute('aria-current',active?'page':'false'); });
   $('metrics').innerHTML=(routes?[
     metric('在线隧道',list.length,'routes'),metric('HTTP 隧道',http,'globe'),metric('TCP 隧道',list.length-http,'tcp'),
     metric('需登录',list.filter(r=>r.kind==='http-auth').length,'lock')]:[

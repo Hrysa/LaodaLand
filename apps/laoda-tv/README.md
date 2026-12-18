@@ -107,7 +107,7 @@ adb install -r dist/laoda-launcher.apk
 
 ## 0.2.0 界面验证
 
-当前设计规范为 [Universal Language v2.1](../../docs/design/universal-language-v2-ios/README.md)，TV 使用独立的舒展密度。`docs/design/` 保留既有实现记录；交互检查见 `docs/validation/cinema-ui-smoke.json`。检查四个分区、无“我的”主导航、无常用应用区、海报方向键焦点、影片详情、片库筛选、搜索、右侧账号以及设置中的应用入口，并核对手动确认的默认桌面记录。
+当前设计规范为 [Universal Language v2.2](../../docs/design/universal-language-v2-ios/README.md)，TV 使用独立的舒展密度。`docs/design/` 保留既有实现记录；交互检查见 `docs/validation/cinema-ui-smoke.json`。检查四个分区、无“我的”主导航、无常用应用区、海报方向键焦点、影片详情、片库筛选、搜索、右侧账号以及设置中的应用入口，并核对手动确认的默认桌面记录。
 
 0.2.1 的导航增量检查见 `docs/validation/tabs-focus-smoke.json`：不按确认键切换四个分区，导航焦点不被内容抢走，下键进入对应内容、上键返回当前分区；按确认键不会误开影片。
 

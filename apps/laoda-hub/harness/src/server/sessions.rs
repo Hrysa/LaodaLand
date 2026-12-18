@@ -23,9 +23,13 @@ struct Manifest {
 // Its shape also deserializes as Chat, with runtime fields skipped.
 #[derive(Serialize)]
 struct Delta<'a> {
+    kind: super::Kind,
+    workspace_id: Option<u64>,
     id: u64,
     title: &'a str,
     model: &'a str,
+    level: &'a Option<String>,
+    priority: bool,
     requests: usize,
     last_usage: &'a Option<(String, u64)>,
     order: u64,
@@ -185,8 +189,12 @@ impl Store {
         let path = self.log(chat.id);
         let mut line = serde_json::to_vec(&Delta {
             id: chat.id,
+            kind: chat.kind,
+            workspace_id: chat.workspace_id,
             title: &chat.title,
             model: &chat.model,
+            level: &chat.level,
+            priority: chat.priority,
             requests: chat.requests,
             last_usage: &chat.last_usage,
             order: chat.order,
@@ -355,6 +363,14 @@ impl Chat {
             self.model = client.model().to_owned();
             changed = true;
         }
+        if client
+            .for_model(&self.model)
+            .and_then(|model| model.with_generation(self.level.as_deref(), self.priority))
+            .is_none()
+        {
+            self.level = None;
+            changed = true;
+        }
         let mut exchanges = Vec::new();
         let mut pending = None;
         let mut history = Conversation::default();
@@ -397,6 +413,8 @@ mod tests {
         let mut chat = Chat {
             id: 7,
             model: "model".into(),
+            level: Some("deep".into()),
+            priority: true,
             messages: vec![
                 json!({"role":"user","text":"question"}),
                 json!({"role":"assistant","text":"answer"}),
@@ -404,12 +422,15 @@ mod tests {
             ..Chat::default()
         };
         store.save(&mut chat)?;
+        assert_eq!(read_log(&store.log(7))?.level.as_deref(), Some("deep"));
         drop(store);
         let config = json!({"providers":{"other":{"baseUrl":"http://localhost/v1","api":"openai-responses","apiKey":"test","models":[{"id":"another-model"}]}}});
         let changed = OpenAI::from_value(&config, Some("other"), None)?;
         let (_, chats) = Store::open(Some(path.clone()), &changed)?;
         assert_eq!(chats.len(), 1);
         assert_eq!(chats[0].lock().unwrap().messages[1]["text"], "answer");
+        assert_eq!(chats[0].lock().unwrap().priority, true);
+        assert_eq!(chats[0].lock().unwrap().level, None);
         let metadata: serde_json::Value = serde_json::from_slice(&fs::read(path)?)?;
         assert!(metadata.get("workspace").is_none());
         assert!(metadata.get("provider").is_none());

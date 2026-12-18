@@ -1,6 +1,6 @@
 # 牢大中枢 · Web 应用设计
 
-页面导航、对话区和配置表单由中枢业务决定，不构成其他应用的布局要求。共同基础为 [Universal Language v2.1](../../../../docs/design/universal-language-v2-ios/README.md)。
+页面导航、对话区和配置表单由中枢业务决定，不构成其他应用的布局要求。共同基础为 [Universal Language v2.2](../../../../docs/design/universal-language-v2-ios/README.md)。
 
 ## 当前导航
 

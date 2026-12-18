@@ -1,10 +1,11 @@
 # 当前通用设计语言
 
-本项目唯一设计语言为 [Universal Language v2 · iOS 优先](universal-language-v2-ios/README.md)，当前修订版 **2.1**。
+本项目唯一设计语言为 [Universal Language v2 · iOS 优先](universal-language-v2-ios/README.md)，当前修订版 **2.2**。
 
 - [基础与完整规范](universal-language-v2-ios/DESIGN_LANGUAGE.md)
 - [Logo、各应用图标与应用内使用](universal-language-v2-ios/BRAND.md)
 - [共享参数](universal-language-v2-ios/tokens.json)
+- [圆角与嵌套示例](universal-language-v2-ios/index.html#shape)
 - [组件、状态与通用组合手册](universal-language-v2-ios/index.html)
 - [手机组件适配](universal-language-v2-ios/mobile.html)
 - [TV 控件与焦点适配](universal-language-v2-ios/tv.html)

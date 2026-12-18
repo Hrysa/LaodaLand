@@ -30,14 +30,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            codex_home: std::env::var_os("CODEX_HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    std::env::var_os("HOME")
-                        .map(PathBuf::from)
-                        .unwrap_or_default()
-                        .join(".codex")
-                }),
+            codex_home: PathBuf::new(),
             profile: None,
             codex_bin: "codex".into(),
             timeout_seconds: 300,
@@ -136,7 +129,10 @@ impl Proxy {
             .await
         {
             Ok(response) => response,
-            Err(_) => {
+            Err(e) => {
+                if let Some(err) = e.downcast_ref::<reqwest::Error>() {
+                    log_transport(err);
+                }
                 return error(
                     StatusCode::BAD_GATEWAY,
                     "上游连接或认证失败，请检查本机 Codex 登录、提供商配置与网络",
@@ -144,6 +140,18 @@ impl Proxy {
             }
         };
         stream::response(response, path == "responses", wants_stream).await
+    }
+}
+
+fn log_transport(err: &reqwest::Error) {
+    if err.is_timeout() {
+        tracing::error!("上游请求超时");
+    } else if err.is_connect() {
+        tracing::error!("上游连接失败");
+    } else if err.is_decode() {
+        tracing::error!("上游响应体解码失败");
+    } else {
+        tracing::error!("上游传输中断");
     }
 }
 
@@ -156,7 +164,12 @@ async fn dispatch(State(proxy): State<Arc<Proxy>>, req: Request) -> Response {
     response
 }
 
-pub(crate) fn error(status: StatusCode, message: &str) -> Response {
+pub(crate) fn error(status: StatusCode, message: &'static str) -> Response {
+    if status.is_server_error() {
+        tracing::error!(status = status.as_u16(), "{message}");
+    } else {
+        tracing::warn!(status = status.as_u16(), "{message}");
+    }
     (
         status,
         Json(json!({"error":{"type":"proxy_error","message":message}})),

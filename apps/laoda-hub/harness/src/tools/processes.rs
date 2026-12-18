@@ -69,11 +69,12 @@ impl Task {
         v
     }
 }
+#[derive(Clone)]
 pub struct Processes {
     root: PathBuf,
     dir: PathBuf,
-    live: Mutex<BTreeMap<u64, Arc<Task>>>,
-    seq: AtomicU64,
+    live: Arc<Mutex<BTreeMap<u64, Arc<Task>>>>,
+    seq: Arc<AtomicU64>,
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -98,8 +99,8 @@ impl Processes {
         Self {
             root,
             dir,
-            live: Mutex::default(),
-            seq: AtomicU64::new(now().as_micros() as u64),
+            live: Default::default(),
+            seq: Arc::new(AtomicU64::new(now().as_micros() as u64)),
         }
     }
     pub fn list(&self) -> Vec<Value> {
@@ -170,6 +171,12 @@ impl Processes {
         }
         Ok(v)
     }
+    pub(crate) fn at(&self, root: PathBuf) -> Arc<Self> {
+        Arc::new(Self {
+            root,
+            ..self.clone()
+        })
+    }
     pub fn scoped(
         self: &Arc<Self>,
         base: &ToolRegistry,
@@ -198,7 +205,7 @@ impl Processes {
             let mgr = self.clone();
             let report = report.clone();
             let description = format!(
-                "Run a non-interactive {} script from the default files directory, no stdin. {desc} Logs capped at 64 KiB per stream.",
+                "Run a non-interactive {} script from the session working directory, no stdin. {desc} Logs capped at 64 KiB per stream.",
                 shell.name()
             );
             tools.register_blocking(name, &description, move |args: Script, active| {
@@ -209,15 +216,17 @@ impl Processes {
         let summary: Vec<_> = self
             .list()
             .iter()
+            .filter(|p| p["cwd"] == self.root.to_string_lossy().as_ref())
             .take(16)
             .map(|p| json!([p["execution_id"], p["pids"], p["ports"]]))
             .collect();
         let description = format!(
-            "List current default files directory tasks before starting duplicate services. At turn start [execution_id,pids,ports]: {}",
+            "List current working directory tasks before starting duplicate services. At turn start [execution_id,pids,ports]: {}",
             json!(summary)
         );
         tools.register("process_list", &description, move |_: List| {
             let mut tasks = mgr.list();
+            tasks.retain(|p| p["cwd"] == mgr.root.to_string_lossy().as_ref());
             for task in &mut tasks {
                 task["own_session"] = json!(task["session"] == session);
                 if task["session"] != session {

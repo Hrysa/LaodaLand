@@ -1,7 +1,7 @@
 use anyhow::Result;
 use laoda_hub_harness::{Shell, ToolRegistry};
 use serde_json::json;
-use std::{fs, io::ErrorKind, process::Command};
+use std::{fs, process::Command};
 
 #[test]
 fn cli_requires_platform_shell() -> Result<()> {
@@ -37,13 +37,6 @@ async fn empty_registry_has_no_shell() {
 }
 
 async fn exercise(shell: Shell, script: &str) -> Result<()> {
-    if let Err(e) = Command::new(shell.name()).arg("--version").output() {
-        if e.kind() == ErrorKind::NotFound {
-            eprintln!("skipping {}: not installed", shell.name());
-            return Ok(());
-        }
-        return Err(e.into());
-    }
     let dir = tempfile::tempdir()?;
     fs::write(dir.path().join("input file.txt"), "中文 test")?;
     let mut tools = ToolRegistry::default();
@@ -66,6 +59,7 @@ async fn exercise(shell: Shell, script: &str) -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
 async fn bash() -> Result<()> {
     exercise(
@@ -77,6 +71,14 @@ async fn bash() -> Result<()> {
 
 #[tokio::test(flavor = "current_thread")]
 async fn powershell() -> Result<()> {
+    // PowerShell is required on Windows and optional on other platforms.
+    #[cfg(not(windows))]
+    if let Err(e) = Command::new("pwsh").arg("--version").output() {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            return Ok(());
+        }
+        return Err(e.into());
+    }
     exercise(
         Shell::Pwsh,
         "[Console]::Write((Get-Content -Raw 'input file.txt'))\n[Console]::Error.Write('warning')\nexit 7",

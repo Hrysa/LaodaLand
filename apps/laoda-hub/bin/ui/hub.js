@@ -90,7 +90,7 @@ document.querySelectorAll('[data-open-settings]').forEach(button => { button.onc
 show(new URL(location.href).searchParams.get('module'));
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  $('theme').value = $('theme-settings').value = theme;
+  $('theme-settings').value = theme;
 }
 async function saveTheme(event) {
   const selected = event.target.value, previous = state?.settings.theme || 'system';
@@ -98,7 +98,7 @@ async function saveTheme(event) {
   try { await api('/api/appearance', { theme: selected }); if(state) state.settings.theme=selected; }
   catch(error) { setTheme(previous); notify(error.message); }
 }
-$('theme').onchange = $('theme-settings').onchange = saveTheme;
+$('theme-settings').onchange = saveTheme;
 
 function fields(settings) {
   const p = settings.proxy, h = settings.harness;

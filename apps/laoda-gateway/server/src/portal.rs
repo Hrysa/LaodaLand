@@ -217,7 +217,8 @@ pub async fn dashboard(req: Request<Incoming>, peer: IpAddr, state: &State) -> R
                     include_str!("../ui/index.html"),
                 )
             }
-            "/favicon.ico" => reply(Status::NO_CONTENT, "image/x-icon", ""),
+            "/favicon.ico" | "/brand.png" => reply(Status::OK, "image/png", include_bytes!("../ui/brand.png").as_slice()),
+            "/universal.css" => reply(Status::OK, "text/css; charset=utf-8", include_str!("../../../../docs/design/universal-language-v2-ios/universal.css")),
             "/app.js" => reply(
                 Status::OK,
                 "text/javascript; charset=utf-8",

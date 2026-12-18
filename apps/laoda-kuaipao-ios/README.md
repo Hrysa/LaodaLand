@@ -6,7 +6,7 @@
 
 用 Xcode 16+ 打开 `LaodaKuaipao.xcodeproj`，选择 `LaodaKuaipao` Scheme。只依赖本地 Swift Package `Core/` 和 Apple 系统框架，无需 XcodeGen 或第三方包下载。真机签名需选择自己的开发团队，Bundle ID 为 `com.laoda.kuaipao.ios`，显示名为「牢大快跑」。
 
-在合集根目录执行 `make hub` 启动米家兼容配置，App 通过 Bonjour 发现同一局域网的中枢；设置中也可手动保存 IP 或 `.local` 地址。请允许本地网络权限。ATS 只允许本地网络 HTTP，远程地址使用 HTTPS。
+在合集根目录执行 `node make.mjs hub` 启动米家兼容配置，App 通过 Bonjour 发现同一局域网的中枢；设置中也可手动保存 IP 或 `.local` 地址。请允许本地网络权限。ATS 只允许本地网络 HTTP，远程地址使用 HTTPS。
 
 `Core/` 包含 Sendable 模型与 actor 网络客户端，URLSession 使用 async/await，界面状态使用 `@Observable` 与 `@MainActor`。地址和家庭选择存入 UserDefaults；米家令牌仅保存在中枢，不下发到手机。
 
@@ -22,9 +22,9 @@ iOS 26+ 使用系统 SpeechAnalyzer / SpeechTranscriber，较早系统使用仅�
 
 语音实机测试前必须停止 Device Hub 的 View Screen 会话，并直接在手机上操作。Apple 明确说明远程查看实机时麦克风不可用，普通录音 App 可能采集到静音；不能用这个环境判断语音识别是否正常。见 [Apple Device Hub 文档](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub)。
 
-运行 `make hub-codex` 并扫码配对后，在「Agent → 账号与模型」或「设置 → Agent 账号与模型」检查登录与可用模型。默认跟随中枢，可对当前手机单独选择模型。授权方法见[中枢登录说明](../laoda-hub/README.md#codex-登录与模型)。独立对话不提供家庭工具，要执行设备操作请在 Agent 页选择家庭。
+旧的 `codex` 模式已移除。请先查阅[中枢说明](../laoda-hub/README.md)配置模型代理与 Harness。扫码配对后，在「Agent → 账号与模型」或「设置 → Agent 账号与模型」检查登录与可用模型。默认跟随中枢，可对当前手机单独选择模型。授权方法见[中枢登录说明](../laoda-hub/README.md#codex-登录与模型)。独立对话不提供家庭工具，要执行设备操作请在 Agent 页选择家庭。
 
-默认中枢只返回送达回执。按[中枢说明](../laoda-hub/README.md#语音与文字指令)启用执行模式后，在「设置 → 扫码配对中枢」扫描中枢的 `pair.svg`。可先用 `LAODA_AGENT=demo make hub` 体验模拟灯。米家模式下先登录并选择家庭，在 Agent 页按住说「打开客厅灯」，核对设备后选择确认或拒绝。断线重连会查询原任务，不会重发指令。
+默认中枢只返回送达回执。按[中枢说明](../laoda-hub/README.md#语音与文字指令)启用执行模式后，在「设置 → 扫码配对中枢」扫描中枢的 `pair.svg`。可先用 `LAODA_AGENT=demo node make.mjs hub` 体验模拟灯。米家模式下先登录并选择家庭，在 Agent 页按住说「打开客厅灯」，核对设备后选择确认或拒绝。断线重连会查询原任务，不会重发指令。
 
 2026-12-09 已在实体 iPhone 上确认按住说话、松手识别并收到中枢回执；测试时已停止 Device Hub 远程查看。异常退出遗留的临时录音会在下次启动时清理。
 
@@ -119,7 +119,7 @@ iOS 26+ 使用系统 SpeechAnalyzer / SpeechTranscriber，较早系统使用仅�
 
 ```sh
 # 常规测试不操作电视
-make ios-core-test ios-state-test
+node make.mjs ios-core-test ios-state-test
 # 可选真实电视联调：音量调两格后恢复、左右按键、只读查询
 LAODA_TV_VOLUME_HOST=192.168.100.12 swift test --package-path apps/laoda-kuaipao-ios/Core
 ```

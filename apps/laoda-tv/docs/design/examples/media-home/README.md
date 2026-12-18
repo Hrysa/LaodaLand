@@ -5,6 +5,6 @@
 - [可交互预览](index.html)
 - [原型浏览器检查与迁移验证](browser-report.json)
 
-共用 [Universal Language v2.1](../../../../../../docs/design/universal-language-v2-ios/README.md) 的语义颜色。主推荐、精选 / 片库 / 收藏导航和内容封面排布仅适用于本应用探索，其他应用无需继承。原型仍是本地 HTML 演示，不连接播放或真实账户。
+共用 [Universal Language v2.2](../../../../../../docs/design/universal-language-v2-ios/README.md) 的语义颜色。主推荐、精选 / 片库 / 收藏导航和内容封面排布仅适用于本应用探索，其他应用无需继承。原型仍是本地 HTML 演示，不连接播放或真实账户。
 
 迁移后已核对共享 CSS 的相对路径、浅深主题资源和应用探索说明。共享设计语言不再使用此原型作为 TV 适配样本。

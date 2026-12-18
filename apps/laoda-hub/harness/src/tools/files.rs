@@ -153,7 +153,14 @@ impl Files {
                     ensure!(target.pop(), "path is above filesystem root");
                 }
                 Component::RootDir => target.push(part.as_os_str()),
-                Component::Prefix(prefix) => target.push(prefix.as_os_str()),
+                Component::Prefix(prefix) => {
+                    target.push(prefix.as_os_str());
+                    // A Windows drive prefix alone is not a directory. Check the root
+                    // once the following separator has been added.
+                    if source.is_absolute() {
+                        continue;
+                    }
+                }
             }
             match fs::symlink_metadata(&target) {
                 Ok(meta) => ensure!(!is_link(&meta), "cannot follow a link or junction"),

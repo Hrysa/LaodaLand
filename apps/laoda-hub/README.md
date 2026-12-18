@@ -1,6 +1,6 @@
 # 牢大中枢
 
-一个 Rust 进程承载家庭服务、模型代理和新版 Harness，统一管理界面位于 `bin/ui/`，使用 Universal Language v2.1（iOS 优先，Web 紧凑密度）。模块通过顶部下拉菜单切换，对话只保留一个可收起的会话侧栏。运行时不需要 Python 或 Node.js。模型代理使用文件形式的 Codex 登录；ChatGPT 凭据续期仍需要本机安装 Codex CLI。
+一个 Rust 进程承载家庭服务、模型代理和新版 Harness。管理首页 `/` 使用 `frontend/` 的 Svelte 构建界面，原版 `bin/ui/` 保留在 `/legacy.html` 作为回退入口；均遵循 Universal Language v2.2（iOS 优先，Web 紧凑密度）。模块通过顶部下拉菜单切换，对话只保留一个可收起的会话侧栏。运行时不需要 Python 或 Node.js。模型代理使用文件形式的 Codex 登录；ChatGPT 凭据续期仍需要本机安装 Codex CLI。
 
 ## 目录与构建
 
@@ -18,7 +18,7 @@ apps/laoda-hub/
 ```sh
 cargo run --locked -p laoda-hub
 # 同时启用米家配置和局域网家庭接口：
-make hub
+node make.mjs hub
 # 模拟家庭任务，不连接真实设备：
 LAODA_AGENT=demo cargo run --locked -p laoda-hub
 ```
@@ -55,7 +55,7 @@ cargo run --locked -p laoda-hub -- --migrate-from /absolute/path/to/apps/laoda-h
 
 ### 模型代理
 
-1. 设置 Codex 配置目录（默认 `$CODEX_HOME` 或 `~/.codex`）、可选 profile、Codex 程序和监听地址。默认监听 `127.0.0.1:8789`，避开家庭服务端口。
+1. Codex 配置目录默认留空，运行时使用当前用户的 `~/.codex`（Windows 为 `%USERPROFILE%\.codex`）。使用其他目录时请填写完整路径。可按需设置 profile、Codex 程序和监听地址。默认监听 `127.0.0.1:8789`，避开家庭服务端口。
 2. 在主机先登录 Codex。只有系统钥匙串登录时，执行 `codex -c 'cli_auth_credentials_store="file"' login`，将登录交给 Codex 完成。
 3. 勾选“启用模型代理”，保存并应用。代理读取主机的 `config.toml`，支持文件 profile、profiles 表、自定义 Responses 提供商、env_key、静态 Bearer、凭据命令、自定义请求头及查询参数。认证文件每次请求重新读取；ChatGPT 登录过期或首次 401 时，由 Codex app-server 负责续期和持久化。不会自行实现第二套 OAuth 续期。
 4. “模型代理”页读取模型目录，支持 Codex CLI、ChatGPT Desktop、Pi、OpenCode 和 cURL 的配置预览、复制与下载。跨设备时把配置中的 API 地址改为客户端可达的地址。修改这个地址仅影响生成的配置。
@@ -80,9 +80,13 @@ cargo run --locked -p laoda-hub -- --migrate-from /absolute/path/to/apps/laoda-h
 {"providers":{"example":{"baseUrl":"https://api.openai.com/v1","api":"openai-responses","apiKey":"YOUR_KEY","models":[{"id":"YOUR_MODEL","input":["text"]}]}}}
 ```
 
-配置默认模型和每轮请求上限，不再配置工作区或工作目录。工具默认关闭；开启后注册文件、Shell 与后台进程工具。相对文件路径和 Shell 初始目录统一使用 `~/.laoda/files/`，也支持绝对文件路径；Shell 以当前用户权限执行，没有审批和自动撤销。后台进程与对话生成分别停止。
+对话侧栏选择范围后，新建对话沿用所选范围。Chat 和 Harness 只显示各自未绑定工作区的会话。工作区会话只在所属工作区显示。Chat 不注册本机工具。旧会话默认是未关联工作区的 Harness。在「Harness」中新建对话时不绑定工作区，相对文件路径和 Shell 初始目录为 `~/.laoda/files/`。
 
-统一“对话”页保留新版 Harness 的多轮会话、模型切换、推理深度、Fast 选项、流式文本、手动/自动压缩、历史分页、执行记录、后台进程日志和停止能力。会话明文保存在 `~/.laoda/harness/`，所有 provider 共用同一个对话库，切换 provider 或启动目录不会切换历史；停止服务后备份索引及同级日志目录。重启不会自动重试中断请求或重放工具操作。
+点击工作区旁的「＋」填写中枢所在电脑上的已有目录绝对路径，名称可留空。选中工作区后，新会话绑定该目录，历史和工具执行记录仍按会话分开。通过「···」改名、重新关联目录或移除；有运行任务时须先停止。目录失效时不回退到默认目录。移除不会删除项目文件和历史；可点击工作区「＋」，选择已移除的工作区并保存以恢复。工作区信息位于会话日志目录内的 `workspaces.json`，备份时请一并保留。
+
+工具默认关闭；开启后仅 Harness 使用文件、Shell 和后台进程工具。工作区名称和路径会传给模型，开启文件工具时还会附带根目录下不超过 64 KiB 的 UTF-8 `AGENTS.md`。工作区不是沙箱：支持绝对路径，Shell 以当前用户权限执行，没有审批和自动撤销。后台进程与对话生成分别停止。
+
+统一“对话”页保留新版 Harness 的多轮会话、模型切换、推理深度、Fast 选项、流式文本、手动/自动压缩、历史分页、执行记录、后台进程日志和停止能力。会话明文保存在 `~/.laoda/harness/`，所有 provider 共用同一个对话库，切换 provider 或启动目录不会切换历史；停止服务后备份索引及同级日志目录。服务重启后可能续跑未完成的对话，已执行的工具操作不会自动撤销。
 
 单次 CLI 仍可用，复用同一后端，不提供另一套 Web UI：
 
@@ -120,3 +124,9 @@ node --test apps/laoda-hub/bin/tests/configuration.test.mjs
 ## 应用设计资料
 
 [中枢 Web 应用预览与页面验证资料](docs/design/README.md)按应用独立维护，通用设计语言不规定本应用的导航和业务布局。
+
+## 中枢诊断日志
+
+中枢启动时写入一条启动标记，之后将中枢、Proxy、Harness 的 `WARN` 和 `ERROR` 追加至数据目录下的 `logs/hub.jsonl`，不受控制台 `RUST_LOG` 过滤影响。每行记录 Unix 毫秒时间 `time_ms`、级别、模块和简要原因；视事件附带 HTTP 状态码或会话编号。不要在日志消息中插入用户输入、上游原文、URL、密钥或原始异常。文件达到 5 MiB 后轮换，仅保留上一份 `hub.previous.jsonl`。
+
+Windows 实时查看：`Get-Content "$HOME\.laoda\logs\hub.jsonl" -Tail 30 -Wait`。如设置了 `LAODA_DATA_DIR`，以该目录为准。

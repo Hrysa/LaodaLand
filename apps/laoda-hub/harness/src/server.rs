@@ -1,4 +1,12 @@
 mod sessions;
+mod workspaces;
+#[derive(Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    Chat,
+    #[default]
+    Harness,
+}
 
 use crate::{Conversation, OpenAI, ToolRegistry};
 use anyhow::Result;
@@ -18,12 +26,20 @@ pub struct Service {
     client: OpenAI,
     store: sessions::Store,
     chats: Mutex<Vec<Shared>>,
+    workspaces: Mutex<Vec<workspaces::Workspace>>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
 struct Chat {
+    #[serde(default)]
+    kind: Kind,
+    workspace_id: Option<u64>,
     id: u64,
     model: String,
+    #[serde(default)]
+    level: Option<String>,
+    #[serde(default)]
+    priority: bool,
     title: String,
     #[serde(skip)]
     history: Conversation,
@@ -88,17 +104,28 @@ enum Action {
         #[serde(default)]
         offset: usize,
     },
+    Workspace {
+        id: Option<u64>,
+        #[serde(flatten)]
+        edit: workspaces::Edit,
+    },
     Send {
+        kind: Option<Kind>,
+        workspace_id: Option<u64>,
         id: Option<u64>,
         text: String,
         model: Option<String>,
         level: Option<String>,
-        #[serde(default)]
-        priority: bool,
+        priority: Option<bool>,
     },
     SetModel {
         id: u64,
         model: String,
+    },
+    SetGeneration {
+        id: u64,
+        level: Option<String>,
+        priority: bool,
     },
     Stop {
         id: u64,
@@ -111,6 +138,7 @@ enum Action {
 
 impl Service {
     fn storage_error(error: anyhow::Error) -> &'static str {
+        tracing::error!("保存会话失败");
         eprintln!("保存会话失败：{error:#}");
         "保存会话失败，请检查磁盘空间和文件权限"
     }
@@ -130,7 +158,12 @@ impl Service {
                 .cloned()
                 .ok_or("对话不存在，请刷新会话列表")
         };
+        let mut edited = None;
         let selected = match action {
+            Action::Workspace { id, edit } => {
+                edited = Some(self.edit_workspace(&chats, edit)?);
+                id.and_then(|id| find(id).ok())
+            }
             Action::ProcessInfo {
                 session,
                 execution_id,
@@ -188,8 +221,18 @@ impl Service {
                 if c.model != model || c.unsaved {
                     let estimated = c.estimated.take();
                     let previous = std::mem::replace(&mut c.model, model);
+                    let old_level = c.level.clone();
+                    if self
+                        .client
+                        .for_model(&c.model)
+                        .and_then(|client| client.with_generation(c.level.as_deref(), c.priority))
+                        .is_none()
+                    {
+                        c.level = None;
+                    }
                     if let Err(error) = self.store.save(&mut c) {
                         c.model = previous;
+                        c.level = old_level;
                         c.estimated = estimated;
                         return Err(Self::storage_error(error));
                     }
@@ -197,7 +240,40 @@ impl Service {
                 drop(c);
                 Some(chat)
             }
+            Action::SetGeneration {
+                id,
+                level,
+                priority,
+            } => {
+                let chat = find(id)?;
+                let mut c = chat.lock().unwrap();
+                if c.running.is_some() {
+                    return Err("请等当前回复结束后再修改生成设置");
+                }
+                if self
+                    .client
+                    .for_model(&c.model)
+                    .and_then(|client| client.with_generation(level.as_deref(), priority))
+                    .is_none()
+                {
+                    return Err("该模型不支持此推理深度");
+                }
+                let old = (c.level.clone(), c.priority);
+                c.level = level;
+                c.priority = priority;
+                if (c.level.clone(), c.priority) != old || c.unsaved {
+                    if let Err(error) = self.store.save(&mut c) {
+                        c.level = old.0;
+                        c.priority = old.1;
+                        return Err(Self::storage_error(error));
+                    }
+                }
+                drop(c);
+                Some(chat)
+            }
             Action::Send {
+                kind,
+                workspace_id,
                 id,
                 text,
                 model,
@@ -224,6 +300,8 @@ impl Service {
                         }
                         Arc::new(Mutex::new(Chat {
                             id,
+                            kind: kind.unwrap_or_default(),
+                            workspace_id,
                             model: self.client.model().to_owned(),
                             title: text.chars().take(36).collect(),
                             ..Chat::default()
@@ -241,13 +319,24 @@ impl Service {
                     if c.running.is_some() {
                         return Err("当前对话正在生成回复");
                     }
+                    if (c.kind == Kind::Chat && c.workspace_id.is_some())
+                        || kind.is_some_and(|k| k != c.kind)
+                        || workspace_id.is_some() && workspace_id != c.workspace_id
+                    {
+                        return Err("不能更改对话类型或工作区");
+                    }
+                    self.workspace(&c)?;
+                    let requested_level = level.or_else(|| c.level.clone());
+                    let requested_priority = priority.unwrap_or(c.priority);
                     let client = self
                         .client
                         .for_model(model.as_deref().unwrap_or(&c.model))
                         .ok_or("模型未配置或不支持文本输入")?
-                        .with_generation(level.as_deref(), priority)
+                        .with_generation(requested_level.as_deref(), requested_priority)
                         .ok_or("该模型不支持此推理深度")?;
                     let previous = std::mem::replace(&mut c.model, client.model().to_owned());
+                    let old_level = std::mem::replace(&mut c.level, requested_level);
+                    let old_priority = std::mem::replace(&mut c.priority, requested_priority);
                     if !manual {
                         c.messages.push(json!({"role":"user","text":text}));
                     }
@@ -255,6 +344,8 @@ impl Service {
                     let old_requests = std::mem::take(&mut c.requests);
                     if let Err(error) = self.store.save(&mut c) {
                         c.model = previous;
+                        c.level = old_level;
+                        c.priority = old_priority;
                         c.order = old_order;
                         c.requests = old_requests;
                         if !manual {
@@ -308,19 +399,21 @@ impl Service {
             .map(|chat| {
                 let c = chat.lock().unwrap();
                 unsaved |= c.unsaved;
-                json!({"id":c.id,"title":c.title,"busy":c.running.is_some()})
+                json!({"id":c.id,"kind":c.kind,"workspace_id":c.workspace_id,"title":c.title,"busy":c.running.is_some()})
             })
             .collect();
         let current = selected.map(|chat| {
             let c = chat.lock().unwrap();
             let offset=c.messages.len().saturating_sub(50);
-            json!({"id":c.id,"title":c.title,"model":c.model,"messages":&c.messages[offset..],"offset":offset,"before":c.base,"compacting":c.compacting,"estimate":c.estimated,"preview":c.preview,
+            json!({"id":c.id,"kind":c.kind,"workspace_id":c.workspace_id,"title":c.title,"model":c.model,"level":c.level,"priority":c.priority,"messages":&c.messages[offset..],"offset":offset,"before":c.base,"compacting":c.compacting,"estimate":c.estimated,"preview":c.preview,
                 "context_tokens":c.last_usage.as_ref().filter(|(model,_)| model == &c.model).map(|(_,tokens)| *tokens),"requests":c.requests,"max_steps":self.client.max_steps(),
                 "run":c.running.as_ref().map(|r| r.0)})
         });
-        Ok(json!({"files":!self.registry.definitions().is_empty(),
+        Ok(
+            json!({"edited":edited,"workspaces":self.workspace_list(),"files":!self.registry.definitions().is_empty(),
                 "processes":self.processes.list(),"shell":self.registry.shell().map(crate::Shell::name),
-                "unsaved":unsaved,"model":self.client.model(),"models":self.client.models(),"levels":self.client.levels(),"context_windows":self.client.context_windows(),"provider":self.client.provider(),"chats":list,"current":current}))
+                "unsaved":unsaved,"model":self.client.model(),"models":self.client.models(),"levels":self.client.levels(),"context_windows":self.client.context_windows(),"provider":self.client.provider(),"chats":list,"current":current}),
+        )
     }
 }
 
@@ -329,9 +422,34 @@ fn compact_focus(text: &str) -> Option<&str> {
     (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim())
 }
 
-const GENERAL_INSTRUCTIONS: &str = "目标明确、已获授权且风险低的任务，直接做到可验证的结果，不反复确认，也不把能完成的步骤留给用户。细节有合理默认值就自行选择；仅当歧义会实质影响结果、授权不明或操作有重大风险时，针对关键点提问。用户只要求讨论或检查时，不擅自修改。
-优先用满足当前需求的最简单方案。不要为假想需求预建抽象、配置、兜底或兼容层。保留必要的安全边界和错误处理，按改动范围和实际风险选择验证，复用已有证据，避免重复检查。回复先说结果，只补充影响用户判断的依据、限制或下一步。
-处理项目任务时，先查阅项目根目录及目标目录路径上适用的 AGENTS.md，遵循其中的项目约定。";
+const GENERAL_INSTRUCTIONS: &str = "回答直接清晰，先给结论，再补充影响判断的依据、限制或下一步。解释深度与问题复杂度相匹配，不机械展开流程。
+准确理解用户意图。用户只要求讨论、评估或检查时，不擅自执行或修改。目标明确、授权充分且风险可控时，主动完成能完成的工作，不反复确认，也不把可自行完成的步骤留给用户。
+一般细节采用合理默认值；仅在歧义实质影响结果、授权不明或操作有重大风险时，针对关键点提问。
+优先解决实际问题，不无故扩大范围。区分事实、推测与未验证内容，不声称完成未实际完成的操作。";
+
+const HARNESS_INSTRUCTIONS: &str = "【目标与推进】
+以用户的整体目标和可验证的交付结果为中心，而不是追求每个局部问题的最优解。
+执行前明确本次交付目标、必要验收条件和范围边界。简单任务直接执行；复杂任务按少量可验证的阶段推进，识别关键路径，优先打通端到端核心流程，再完善必要细节。计划服务于执行，不为规划和汇报增加无必要的流程。
+【方案与投入】
+优先采用满足当前需求的最简单方案，复用已有结构和能力。理解与任务相关的架构和依赖，谨慎处理影响广泛或难以撤销的决策；局部、可逆的细节采用合理默认值。不为假想需求预建抽象、配置、兜底或兼容层，不顺手扩大重构范围。
+按问题对整体交付的影响分配投入。非关键细节不得长期阻塞主任务；连续探索没有实质进展时，重新判断问题的重要性、已有证据和可替代路径，不因已经投入时间而继续消耗。关键阻塞应换方法或明确说明，非关键问题可以记录后暂缓；没有新证据时，不重复同类尝试。
+【工具与上下文】
+遵守工具、权限和安全边界。处理项目任务前，查阅项目根目录及目标目录路径上适用的 AGENTS.md，遵循其中的项目约定。根据实际结果决定下一步，不假定工具调用成功。
+长任务维护简短的状态摘要：目标、已完成及关键证据、当前阻塞、下一步。阶段切换或恢复上下文时核对摘要，避免偏离主线或重复探索，不必每一步都向用户汇报。
+【验证与停止】
+保留必要的安全边界和错误处理。按改动范围与实际风险选择验证，优先检查核心路径、变更行为和高风险边界，复用仍然有效的证据，避免重复检查。
+达到验收条件且不存在影响交付的重要未解决问题后，停止扩展。不为局部完美、附带整理或穷尽所有可能性延迟交付，也不通过忽略关键要求来宣称完成。
+【进展与交付】
+在重要进展、明显阻塞或方案实质变化时简短同步，不用过程叙述代替实际推进。
+交付时先说结果，说明实际完成与验证范围，以及尚未解决的重要限制。不把推测或未经验证的内容表述为已确认结果。";
+
+fn turn_instructions(kind: Kind, context: &str) -> String {
+    let specific = match kind {
+        Kind::Chat => "普通 Chat 对话，无法使用本机工具。",
+        Kind::Harness => HARNESS_INSTRUCTIONS,
+    };
+    format!("{GENERAL_INSTRUCTIONS}\n{specific}\n{context}")
+}
 
 async fn turn(
     client: OpenAI,
@@ -371,21 +489,51 @@ async fn turn(
         c.requests = step;
         c.preview.clear();
     });
-    let session = chat.lock().unwrap().id;
+    let (session, kind, workspace_id, workspace) = {
+        let c = chat.lock().unwrap();
+        (c.id, c.kind, c.workspace_id, app.workspace(&c))
+    };
     let target = chat.clone();
     let storage = app.clone();
-    let scoped = app.processes.scoped(&app.registry, session, move |task| {
-        let mut c = target.lock().unwrap();
-        c.preview.clear();
-        let name = if task["background"] == true {
-            "process_start"
-        } else {
-            "shell"
+    let mut instructions = instructions;
+    let scoped = (|| -> Result<ToolRegistry> {
+        if kind == Kind::Chat {
+            return Ok(ToolRegistry::default());
+        }
+        let (processes, registry) = match workspace.map_err(anyhow::Error::msg)? {
+            None => (app.processes.clone(), app.registry.clone()),
+            Some(w) => {
+                instructions.push_str(&format!(
+                    "\n工作区：{}，当前工作目录：{}。",
+                    w.name,
+                    w.root.display()
+                ));
+                let tools = app.registry.workspace_tools(&w.root)?;
+                if !tools.definitions().is_empty() {
+                    let rules = w.root.join("AGENTS.md");
+                    if rules.is_file() && rules.metadata()?.len() <= 65536 {
+                        instructions.push_str(&format!(
+                            "\n项目 AGENTS.md：\n{}",
+                            std::fs::read_to_string(rules)?
+                        ));
+                    }
+                }
+                (app.processes.at(w.root), Arc::new(tools))
+            }
         };
-        c.messages
-            .push(json!({"role":"tool","name":name,"task":task}));
-        storage.checkpoint(&mut c);
-    });
+        processes.scoped(&registry, session, move |task| {
+            let mut c = target.lock().unwrap();
+            c.preview.clear();
+            let name = if task["background"] == true {
+                "process_start"
+            } else {
+                "shell"
+            };
+            c.messages
+                .push(json!({"role":"tool","name":name,"task":task}));
+            storage.checkpoint(&mut c);
+        })
+    })();
     let result = if let Some(focus) = focus {
         tokio::select! {
             biased;
@@ -396,7 +544,7 @@ async fn turn(
             }
         }
     } else if let Ok(registry) = scoped {
-        let instructions = format!("{GENERAL_INSTRUCTIONS}\n{instructions}");
+        let instructions = turn_instructions(kind, &instructions);
         tokio::select! {
             biased;
             _ = stop.changed() => json!({"role":"notice","text":"已停止生成"}),
@@ -415,9 +563,23 @@ async fn turn(
             }
         }
     } else {
-        json!({"role":"error","text":"无法初始化进程管理工具"})
+        json!({"role":"error","text":"工作区目录、项目规则或工具初始化失败，请检查工作区设置"})
     };
     let mut c = chat.lock().unwrap();
+    if result["role"] == "error" {
+        let message = result["text"].as_str().unwrap_or_default();
+        if message.contains("error decoding response body") {
+            tracing::error!(
+                session,
+                workspace_id,
+                "响应体解码失败：error decoding response body"
+            );
+        } else if c.compacting {
+            tracing::error!(session, workspace_id, "对话压缩失败");
+        } else {
+            tracing::error!(session, workspace_id, "对话生成失败");
+        }
+    }
     c.compacting = false;
     c.history = history;
     c.preview.clear();
@@ -441,6 +603,7 @@ impl Service {
                 base_dir.clone(),
                 store.directory.join("executions"),
             )),
+            workspaces: Mutex::new(workspaces::Workspace::load(&store.directory)?),
             store,
             registry: Arc::new(registry),
             client,
@@ -456,7 +619,11 @@ impl Service {
             let Some(text) = c.resume.take() else {
                 continue;
             };
-            let Some(client) = self.client.for_model(&c.model) else {
+            let Some(client) = self
+                .client
+                .for_model(&c.model)
+                .and_then(|client| client.with_generation(c.level.as_deref(), c.priority))
+            else {
                 continue;
             };
             // The original user message is already durable. Do not send it via Action::Send again.
@@ -514,5 +681,37 @@ impl Service {
             .iter()
             .any(|c| c.lock().unwrap().running.is_some())
             || !self.processes.list().is_empty()
+    }
+}
+
+#[cfg(test)]
+mod instruction_tests {
+    use super::*;
+
+    #[test]
+    fn chat_uses_general_rules_without_execution_rules() {
+        let instructions = turn_instructions(Kind::Chat, "");
+        assert!(instructions.starts_with(GENERAL_INSTRUCTIONS));
+        assert!(instructions.contains("普通 Chat 对话，无法使用本机工具。"));
+        assert!(!instructions.contains(HARNESS_INSTRUCTIONS));
+    }
+
+    #[test]
+    fn harness_adds_execution_rules_once() {
+        let instructions = turn_instructions(Kind::Harness, "恢复任务上下文");
+        assert!(instructions.starts_with(GENERAL_INSTRUCTIONS));
+        assert_eq!(instructions.matches(HARNESS_INSTRUCTIONS).count(), 1);
+        assert!(instructions.ends_with("恢复任务上下文"));
+        assert!(!instructions.contains("普通 Chat 对话"));
+    }
+
+    #[test]
+    fn workspace_context_is_preserved_after_shared_rules() {
+        let context = "服务重启续跑。\n工作区：示例。\n项目 AGENTS.md：\n保留项目设计规范。";
+        let instructions = turn_instructions(Kind::Harness, context);
+        assert_eq!(
+            instructions,
+            format!("{GENERAL_INSTRUCTIONS}\n{HARNESS_INSTRUCTIONS}\n{context}")
+        );
     }
 }

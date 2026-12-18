@@ -22,7 +22,8 @@
 ├── packages/laoda-miot/         # 独立 Rust 米家云端客户端
 ├── Cargo.toml                   # Rust workspace
 ├── Cargo.lock                   # 固定服务依赖解析结果
-└── Makefile                     # 常用开发命令
+├── make.mjs                     # 跨平台开发命令
+└── Makefile                     # 兼容旧的 make 命令
 ```
 
 ## 技术选择
@@ -36,6 +37,22 @@
 iPhone 端使用 Apple 原生框架，不引入额外 UI 或网络封装依赖。中枢采用异步网络栈，按需启用库功能，Release 开启 thin LTO；具体性能需在接入真实设备后测量。依赖版本由 `Cargo.lock` 固定。
 
 技术依据：[Apple URLSession](https://developer.apple.com/documentation/foundation/urlsession)、[Swift 并发](https://developer.apple.com/videos/play/wwdc2025/268/)、[Axum](https://docs.rs/axum/0.8.9/axum/)、[Tokio](https://docs.rs/tokio/latest/tokio/)。
+
+## 跨平台开发命令
+
+在项目根目录用 Node.js 22.16+ 运行，无需 npm 安装、GNU Make、Bash 或 Python。原有 `make <任务>` 命令保留为兼容入口。可以按顺序指定多个任务，任一失败即停止。
+
+```powershell
+node make.mjs --help
+node make.mjs hub                      # 默认任务，启用米家兼容配置
+node make.mjs hub-release gateway-release
+node make.mjs test                     # Windows 运行 Rust 测试，其他平台还会运行两组 Swift 测试
+node make.mjs --dry-run tv-test        # 只打印命令
+```
+
+Rust 任务需要 Cargo。`rust-test` 单独运行工作区测试。两组 iOS 测试可在 macOS 使用 `node make.mjs ios-core-test ios-state-test` 运行。`tv-test` 需要 JDK、Android SDK 和[原有签名文件](apps/laoda-tv/README.md)，会打包、运行单元测试和 Lint，不安装到电视。中枢的更新与回滚见 [Supervisor 说明](apps/laoda-hub/supervisor/README.md)。
+
+PowerShell 中可先设置 `$env:LAODA_AGENT = 'demo'` 再运行 `node make.mjs hub`。下文行首的 `NAME=value` 是 macOS / Linux 写法。
 
 ## 启动家庭中枢
 
@@ -71,15 +88,14 @@ LAODA_BIND=0.0.0.0:8787 cargo run -p laoda-hub
 - **Agent**：按住语音按钮录音，松开后在手机识别并自动提交文字，移出按钮取消；支持手动输入、查询设备、确认灯光操作和查看结果。
 - **设置**：通过 Bonjour 发现或手动保存中枢的局域网 IP / `.local` 地址，并允许本地网络访问。
 
-直接运行中枢默认不启用米家配置；`make hub` 启用米家兼容配置及局域网监听。App 登录后可同步家庭/设备、查询 MIoT 能力、读写属性和调用动作；保留原集成公开的 OAuth 配置，无需普通用户申请另一套 Client ID。2026-12-08 已确认真实登录、2 个家庭和 10 台设备同步及实机属性显示，真实写入和动作执行尚未核验。MQTT 推送、本地网关和多账号尚未实现。登录回调与上游许可说明见 [中枢 README](apps/laoda-hub/README.md)。默认只回执，使用 `LAODA_AGENT=demo make hub` 体验模拟灯，或 `LAODA_AGENT=local make hub` 启用米家执行。在「设置 → 扫码配对中枢」扫描启动日志所示的二维码。小米电视遥控继续使用独立直连接口。API 见 [OpenAPI 契约](packages/contracts/openapi.yaml)。
+直接运行中枢默认不启用米家配置；`node make.mjs hub` 启用米家兼容配置及局域网监听。App 登录后可同步家庭/设备、查询 MIoT 能力、读写属性和调用动作；保留原集成公开的 OAuth 配置，无需普通用户申请另一套 Client ID。2026-12-08 已确认真实登录、2 个家庭和 10 台设备同步及实机属性显示，真实写入和动作执行尚未核验。MQTT 推送、本地网关和多账号尚未实现。登录回调与上游许可说明见 [中枢 README](apps/laoda-hub/README.md)。默认只回执，使用 `LAODA_AGENT=demo node make.mjs hub` 体验模拟灯，或 `LAODA_AGENT=local node make.mjs hub` 启用米家执行。在「设置 → 扫码配对中枢」扫描启动日志所示的二维码。小米电视遥控继续使用独立直连接口。API 见 [OpenAPI 契约](packages/contracts/openapi.yaml)。
 
 小米电视现在使用 9093 TCP 助手协议直接设置音量，普通按键使用 6091 MiLink 长连接。竖向弹出滑条只保留最新目标，不再逐级排队按键。待机网络唤醒尚未实现。协议限制见 [iPhone 项目说明](apps/laoda-kuaipao-ios/README.md)。
 
 ## 继续开发牢大电视
 
 ```sh
-cd apps/laoda-tv
-./build.sh :app:testDebugUnitTest :app:lintRelease
+node make.mjs tv-test
 ```
 
 签名、应用包名、源码、APK、历史归档与原有设备脚本均保留；详细说明见 [牢大电视 README](apps/laoda-tv/README.md)。米家客户端开发不涉及电视应用安装或自动遥控交互。
@@ -87,7 +103,8 @@ cd apps/laoda-tv
 ## 验证
 
 ```sh
-cargo test --workspace --locked
+node --test make.test.mjs apps/laoda-hub/supervisor/supervisor.test.mjs
+node make.mjs rust-test
 cargo clippy --workspace --all-targets --locked -- -D warnings
 swift test --package-path apps/laoda-kuaipao-ios/Core
 swift test --package-path apps/laoda-kuaipao-ios

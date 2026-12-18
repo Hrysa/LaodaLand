@@ -12,6 +12,11 @@ pub async fn response(
     wants_stream: bool,
 ) -> Response {
     let status = upstream.status();
+    if status.is_server_error() {
+        tracing::error!(status = status.as_u16(), "上游服务错误");
+    } else if !status.is_success() {
+        tracing::warn!(status = status.as_u16(), "上游返回非成功状态");
+    }
     let content = upstream
         .headers()
         .get(header::CONTENT_TYPE)
@@ -28,7 +33,10 @@ pub async fn response(
             match upstream.chunk().await {
                 Ok(Some(bytes)) => first.extend_from_slice(&bytes),
                 Ok(None) => break,
-                Err(_) => return error(StatusCode::BAD_GATEWAY, "上游响应未完整接收"),
+                Err(err) => {
+                    crate::log_transport(&err);
+                    return error(StatusCode::BAD_GATEWAY, "上游响应未完整接收");
+                }
             }
         }
         let prefix = String::from_utf8_lossy(&first);
@@ -69,7 +77,8 @@ pub async fn response(
                     }
                     break;
                 }
-                Err(_) => {
+                Err(err) => {
+                    crate::log_transport(&err);
                     if sse { yield Ok(failure("proxy_interrupted_stream", "上游事件流连接中断")); }
                     else { yield Err::<Bytes, _>(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "upstream interrupted")); }
                     break;
@@ -116,10 +125,17 @@ impl Monitor {
                 .join("\n");
             if let Ok(value) = serde_json::from_str::<Value>(&data) {
                 match value["type"].as_str() {
-                    Some("response.completed" | "response.failed" | "response.incomplete") => {
-                        self.terminal = true
+                    Some("response.completed") => self.terminal = true,
+                    Some("response.failed") => {
+                        tracing::error!("上游事件 response.failed");
+                        self.terminal = true;
+                    }
+                    Some("response.incomplete") => {
+                        tracing::warn!("上游事件 response.incomplete");
+                        self.terminal = true;
                     }
                     Some("error") => {
+                        tracing::error!("上游事件 error");
                         self.terminal = true;
                         self.error = Some(value.get("error").cloned().unwrap_or(value));
                     }
@@ -130,7 +146,8 @@ impl Monitor {
         Ok(())
     }
 }
-fn failure(code: &str, message: &str) -> Bytes {
+fn failure(code: &'static str, message: &'static str) -> Bytes {
+    tracing::error!("{code}: {message}");
     failure_value(json!({"code":code,"message":message}))
 }
 fn failure_value(error: Value) -> Bytes {

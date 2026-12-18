@@ -1,4 +1,4 @@
-/* Universal Language v2.1 · local UI demonstration, no network or business operations. */
+/* Universal Language v2.2 · local UI demonstration, no network or business operations. */
 (() => {
   'use strict';
   const byId = id => document.getElementById(id);
@@ -237,9 +237,9 @@
   sortTable();
   async function simulateSave(button, label) {
     button.style.minWidth = button.offsetWidth + 'px'; button.disabled = true; button.setAttribute('aria-busy', 'true');
-    button.replaceChildren(icon('clock'), document.createTextNode('处理中'));
+    button.textContent = '处理中';
     await new Promise(resolve => setTimeout(resolve, 900));
-    button.textContent = label; button.disabled = false; button.removeAttribute('aria-busy');
+    button.textContent = label; button.style.minWidth = ''; button.disabled = false; button.removeAttribute('aria-busy');
     showToast('示例处理完成。没有发送网络请求。');
   }
   byId('save-demo').addEventListener('click', event => simulateSave(event.currentTarget, '保存示例'));

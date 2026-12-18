@@ -1,6 +1,6 @@
 # Cinema home implementation history
 
-Current design reference: [Universal Language v2.1](../../../../docs/design/universal-language-v2-ios/README.md). The former standalone TV proposal has been removed. The notes below describe the existing implementation history, not the current design specification.
+Current design reference: [Universal Language v2.2](../../../../docs/design/universal-language-v2-ios/README.md). The former standalone TV proposal has been removed. The notes below describe the existing implementation history, not the current design specification.
 
 0.2.0 follows the user-approved structure: movies, TV series, library, videos. Search, settings, account and clock appear on the right. There is no My tab or common-app shelf. All apps and the Xiaomi desktop remain accessible inside settings.
 

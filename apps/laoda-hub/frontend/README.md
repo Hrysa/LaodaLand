@@ -1,0 +1,23 @@
+# 中枢 Svelte 前端
+
+生产 `/` 使用四模块 Svelte 统一导航，`/app.html` 是相同内容的固定入口，`/legacy.html` 保留原版界面作为即时回退入口（旧版 `/hub.css`、`/hub.js` 等资源也仍内嵌）。开发服务器的 `/` 基础组件、`/chat.html` 对话、`/home.html` 家庭、`/proxy.html` 模型代理、`/settings.html` 模块设置可独立访问，不会被 Rust 发布。构建发布前须在本目录运行 `npm ci && npm run build`，**再**构建 Rust 或执行 `node make.mjs hub-update`；`dist/` 不进版本库。只构建 Rust 且没有 `dist/` 时 `/` 安全回退到原版，`/app.html` 返回 404。真实 API 写入会改变本机模块/会话状态；模拟浏览器测试不会修改真实设置。开发服务器的反向代理不绕过中枢的同源写入限制。
+
+```sh
+cd apps/laoda-hub/frontend
+npm ci
+npm run dev      # http://127.0.0.1:5173
+npm run build    # 生成 dist/；再构建 Rust 才会嵌入这些资源
+cd ../../..
+cargo build -p laoda-hub --locked
+# 以下测试命令在 apps/laoda-hub/frontend 下运行
+cd apps/laoda-hub/frontend
+node tests/components.mjs
+node tests/chat.mjs
+node tests/proxy.mjs
+node tests/settings.mjs
+node tests/home.mjs      # 上述浏览器测试需要本机 Chrome 与运行中的 dev 服务；API 全部模拟
+node tests/readonly-live.mjs # 浏览器中临时供应 dist 静态资源；真实管理 API，只读，默认 127.0.0.1:8790
+node tests/isolated-live.mjs # 需先 npm run build、cargo build -p laoda-hub --locked；真实 Hub 直接提供静态资源及临时目录写入验证
+```
+
+对话已支持工作区编辑、Markdown（不允许原始 HTML）、程序执行记录；模型代理、设置及家庭界面复用现有 API。统一导航在模块间保留已打开页面的草稿与运行状态；对话和设置的外观选择共享并写入服务端。家庭界面包含设备列表、米家登录/同步、任务轮询与操作审批；家庭任务模式和米家配置仍通过环境变量设置。本机真实管理 API 已进行同源只读浏览器检查（当时浏览器临时提供构建资源）；隔离的真实 Hub 已验证 `/` 内嵌静态资源、`/legacy.html` 回退入口以及临时数据目录上的家庭任务、外观和设置写入。未接触真实米家设备及生产设置。架构、尺度与验收顺序见 [前端迁移方案](../docs/design/FRONTEND_ARCHITECTURE.md)，设计以 `docs/design/universal-language-v2-ios/` 为准。

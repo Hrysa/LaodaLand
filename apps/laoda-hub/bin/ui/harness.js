@@ -6,52 +6,150 @@ const sidebarMedia=matchMedia('(max-width:767px)')
 const $=s=>root.querySelector(s)||toolbar.querySelector(s), box=$('#prompt'), form=$('#composer'), submit=$('#submit'), scroller=$('#scroll')
 let current=null, active=Number(location.hash.slice(1))||null, writing=false, version=0, timer, lastMessages='', connected=false
 const drafts=new Map()
-const picker=$('#modelSelect')
-const effort=$("#effort"), speed=$("#speed")
-const labels={minimal:"极低",low:"低",medium:"中",high:"高",xhigh:"超高",max:"最高"}
-const selections=new Map()
-let levels={}, displayedModel
-function showGeneration(id){
- if(displayedModel===id)return
- displayedModel=id
- const keys=Object.keys(levels[id]||{})
- const ordered=[...new Set([...Object.keys(labels),...keys])].filter(k=>keys.includes(k))
- effort.replaceChildren(new Option("由上游决定",""),...ordered.map(k=>new Option(Object.hasOwn(labels,k)?labels[k]:k,k)))
- effort.value=selections.get(id)||""
- effort.disabled=!keys.length||!!current?.run
+let view='chat', spaces=[], blocked=false, editing=null, spaceKey=''
+const spaceDialog=$('#spaceDialog')
+const workspace=id=>spaces.find(w=>w.id===Number(id))
+const scopeOf=c=>c.workspace_id==null?c.kind:String(c.workspace_id)
+const draftKey=()=>active??view
+const displayPath=w=>w.root.replace(/^\\\\\?\\(?=[A-Za-z]:)/,'')
+function editSpace(w){
+ editing=w
+ const restore=$('#restoreSpace')
+ if(!spaceDialog.open){
+  const removed=spaces.filter(item=>item.removed)
+  $('#restoreField').hidden=!!w||!removed.length
+  restore.replaceChildren(new Option('新建工作区',''),...removed.map(item=>new Option(item.name+' · '+displayPath(item),item.id)))
+ }
+ $('#spaceHeading').textContent=!w?'添加工作区':w.removed?'重新关联工作区':'编辑工作区'
+ $('#spaceRoot').value=w?displayPath(w):''
+ $('#spaceName').value=w?.name||''
+ $('#removeSpace').hidden=!w||w.removed
+ $('#spaceError').hidden=true
+ if(!spaceDialog.open)spaceDialog.showModal()
 }
-effort.onchange=()=>selections.set(displayedModel,effort.value)
+$('#restoreSpace').onchange=e=>editSpace(workspace(e.target.value)||null)
+$('#addSpace').onclick=()=>editSpace(null)
+$('#cancelSpace').onclick=()=>spaceDialog.close()
+$('#spaceForm').onsubmit=e=>{
+ e.preventDefault()
+ const path=$('#spaceRoot').value.trim()
+ if(editing&&path!==displayPath(editing)&&!confirm('该工作区的所有对话都将改用新目录，确定继续？'))return
+ request('workspace',{key:editing?.id,root:path,name:$('#spaceName').value.trim()})
+}
+$('#removeSpace').onclick=()=>{
+ if(confirm('移除工作区？项目文件不会删除。原对话将保留，可从工作区「＋」恢复。'))request('workspace',{key:editing.id,remove:true})
+}
+$('#scopes').onclick=e=>{
+ const target=e.target.closest('[data-view]')
+ if(target)navigate(null,target.dataset.view,true)
+}
+function renderScopes(data){
+ spaces=data.workspaces||[]
+ let ws=workspace(current?current.workspace_id:view)
+ if(!current&&ws?.removed){drafts.set(view,box.value);view='harness';ws=null;box.value=drafts.get(view)||'';resize()}
+ if(current)view=scopeOf(current)
+ const plain=view==='chat'
+ blocked=!!(current?current.workspace_id:Number(view))&&!ws?.available
+ const key=JSON.stringify(spaces)
+ if(spaceKey!==key){
+  spaceKey=key;const list=$('#spaces');list.replaceChildren()
+  for(const w of spaces.filter(w=>!w.removed)){
+   const row=el('div','sideItem'),link=el('button','title'),edit=el('button','ul-icon-button','···')
+   link.append(el('span','',w.name+(w.available?'':' · 目录失效')))
+   link.dataset.view=String(w.id);link.title=displayPath(w)
+   edit.title='编辑工作区 '+w.name;edit.setAttribute('aria-label',edit.title);edit.onclick=()=>editSpace(w)
+   row.append(link,edit);list.append(row)
+  }
+ }
+ for(const b of $('#scopes').querySelectorAll('[data-view]')){
+  if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
+ }
+ const status=$('#tool-status')
+ status.title=ws?displayPath(ws):''
+ status.textContent=plain?'Chat · 无本机工具':blocked?'工作区不可用，请重新关联':(ws?ws.name+' · ':'')+'Harness · '+(data.shell?'文件与 '+data.shell:'工具已关闭')
+ $('#welcome h1').textContent=plain?'今天想聊点什么？':'要完成什么任务？'
+ $('#processButton').hidden=plain||!data.shell
+}
+
+const picker=$('#modelSelect'), effort=$('#effort'), speed=$('#speed')
+const generation=$('#generation'), trigger=$('#generation-trigger'), menu=$('#generation-menu'), modelOptions=$('#model-options')
+function closeGeneration(){menu.hidden=true;trigger.setAttribute('aria-expanded','false')}
+trigger.onclick=()=>{
+ if(!menu.hidden){closeGeneration();return}
+ const rect=trigger.getBoundingClientRect(), width=Math.min(304,innerWidth-32)
+ const above=rect.top-16, below=innerHeight-rect.bottom-16
+ const placeBelow=above<300&&below>above
+ const space=Math.max(0,placeBelow?below:above)
+ menu.style.left=Math.max(16,Math.min(rect.left,innerWidth-width-16))+'px'
+ menu.style.top=placeBelow?rect.bottom+8+'px':'auto'
+ menu.style.bottom=placeBelow?'auto':innerHeight-rect.top+8+'px'
+ menu.style.setProperty('--generation-space',Math.min(440,space)+'px')
+ menu.hidden=false;trigger.setAttribute('aria-expanded','true')
+ modelOptions.querySelector('[aria-pressed="true"]')?.focus()
+}
+modelOptions.onclick=e=>{
+ const button=e.target.closest('button[data-model]')
+ if(!button||button.disabled)return
+ picker.value=button.dataset.model
+ picker.onchange()
+ closeGeneration();trigger.focus()
+}
+document.addEventListener('pointerdown',e=>{if(!generation.contains(e.target))closeGeneration()})
+document.addEventListener('focusin',e=>{if(!generation.contains(e.target))closeGeneration()})
+document.addEventListener('scroll',e=>{if(!menu.hidden&&e.target!==menu){closeGeneration();trigger.focus({preventScroll:true})}},true)
+window.addEventListener('resize',()=>{if(!menu.hidden){closeGeneration();trigger.focus({preventScroll:true})}})
+generation.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.stopPropagation();closeGeneration();trigger.focus()}})
+const labels={minimal:"\u6781\u4f4e",low:"\u4f4e",medium:"\u4e2d",high:"\u9ad8",xhigh:"\u8d85\u9ad8",max:"\u6700\u9ad8"}
+let levels={}, displayedModel
+function summary(){const text=[picker.value,effort.value?effort.selectedOptions[0]?.textContent:'',speed.value?'Fast':''].filter(Boolean).join(' \u00b7 ');$('#generation-summary').textContent=text||'\u9009\u62e9\u6a21\u578b';trigger.title=text}
+function showGeneration(id,level=''){
+ if(displayedModel!==id){
+  displayedModel=id
+  const keys=Object.keys(levels[id]||{})
+  const ordered=[...new Set([...Object.keys(labels),...keys])].filter(k=>keys.includes(k))
+  effort.replaceChildren(new Option("\u7531\u4e0a\u6e38\u51b3\u5b9a",""),...ordered.map(k=>new Option(Object.hasOwn(labels,k)?labels[k]:k,k)))
+ }
+ effort.value=level||''
+ if(!effort.value)effort.value=''
+ summary()
+}
+const draftGeneration=(()=>{try{return JSON.parse(localStorage.getItem('hub-generation')||'{}')}catch{return {}}})()
+function rememberGeneration(){if(!current){Object.assign(draftGeneration,{model:picker.value,level:effort.value,priority:speed.value==='priority'});try{localStorage.setItem('hub-generation',JSON.stringify(draftGeneration))}catch{}}}
+function saveGeneration(){summary();if(current)request('set_generation',{level:effort.value||null,priority:speed.value==='priority'});else rememberGeneration()}
+effort.onchange=saveGeneration
+speed.onchange=saveGeneration
 let newModel='', lastModels=''
 let contextWindows={}, older=[], cursor=0, offset=0
-$('#compact').onclick=()=>request('send',{text:'/compact',model:picker.value})
+$('#compact').onclick=()=>request('send',{text:'/compact',model:picker.value,level:effort.value||undefined,priority:speed.value==='priority'})
 function showContext(id){
  const used=current ? (current.model===id ? current.context_tokens??current.estimate : null) : 0
  const limit=contextWindows[id], known=Number.isFinite(used), capped=Number.isFinite(limit)&&limit>0
- const meter=$('#context progress'), info=$('#context')
- meter.hidden=!(known&&capped)
- let text=(current?.estimate!=null?'上下文 ≈':'上下文 ')+(known?used.toLocaleString():'—')+(capped?' / '+limit.toLocaleString():'')+' tokens'
- if(!meter.hidden){
-  meter.max=limit
-  meter.value=used
-  text+=' · '+(100*used/limit).toFixed(1)+'%'
- }
- info.classList.toggle('warn',known&&capped&&used>=limit*0.8)
- info.title=current?.estimate!=null?'摘要与保留问答的估算用量，下次模型回复后校正。':(known?'最近一次已完成请求的输入和输出总量，不含尚未发送的内容。':'暂无当前模型的用量数据。')+(capped?'':'未配置 contextWindow。')
- $('#context span').textContent=text
+ const meter=$('.context-meter'), tip=$('#context-tip')
+ const percent=known&&capped?Math.min(100,100*used/limit):0
+ meter.style.setProperty('--context-fill',String(percent))
+ if(known&&capped)meter.setAttribute('aria-valuenow',String(Math.round(percent)));else meter.removeAttribute('aria-valuenow')
+ if(capped)meter.setAttribute('aria-valuemax','100');else meter.removeAttribute('aria-valuemax')
+ const format=n=>Number((n/1000).toFixed(1))+'k'
+ tip.textContent=(known?format(used):'\u2014')+'/'+(capped?format(limit):'\u2014')+' '+(known&&capped?Math.round(100*used/limit)+'%':'\u2014')
+ meter.classList.toggle('warn',known&&capped&&used>=limit*0.8)
+ meter.setAttribute('aria-valuetext',(current?.estimate!=null?'\u4f30\u7b97\u4e0a\u4e0b\u6587 ':'\u4e0a\u4e0b\u6587 ')+tip.textContent)
+ meter.setAttribute('aria-description',current?.estimate!=null?'摘要与保留问答的估算用量，下次模型回复后校正。':(known?'最近一次已完成请求的输入和输出总量。':'暂无当前模型的用量数据。'))
 }
-function showModel(id){
- showContext(id)
- showGeneration(id)
+function showModel(id,level=''){
  picker.value=id
- picker.setAttribute('aria-label','切换模型，当前：'+id)
- $('#model span').textContent=id
- $('#model').title=current?.run?'生成结束后可切换模型':$('#provider').textContent+' / '+id
+ for(const button of modelOptions.querySelectorAll('button')){
+  const selected=button.dataset.model===id
+  button.setAttribute('aria-pressed',String(selected))
+  button.querySelector('.model-check').hidden=!selected
+ }
+ showGeneration(id,level)
+ showContext(id)
 }
 picker.onchange=()=>{
  const model=picker.value
- showModel(model)
+ showModel(model,current?.model===model?current.level:'')
  if(current)request('set_model',{model})
- else newModel=model
+ else {newModel=model;rememberGeneration()}
 }
 function el(tag,cls='',text=''){
  const n=document.createElement(tag); n.className=cls; n.textContent=text; return n
@@ -63,11 +161,12 @@ function icon(id){
 function report(message=''){$('#error').hidden=!message;$('#error').textContent=message}
 function controls(){
  const stop=!!current?.run
- $('#compact').disabled=writing||!connected||stop||!current
- picker.disabled=writing||!connected||stop
- speed.disabled=picker.disabled
- effort.disabled=picker.disabled||effort.options.length<2
- submit.disabled=writing||!connected||(!stop&&!box.value.trim())
+ $('#compact').disabled=writing||!connected||stop||!current||blocked
+ trigger.disabled=writing||!connected||stop
+ for(const button of modelOptions.querySelectorAll('button'))button.disabled=trigger.disabled
+ speed.disabled=trigger.disabled
+ effort.disabled=trigger.disabled||effort.options.length<2
+ submit.disabled=writing||!connected||(!stop&&(blocked||!box.value.trim()))
  submit.setAttribute('aria-label',stop?'停止生成':'发送')
  submit.title=submit.getAttribute('aria-label')
  submit.querySelector('use').setAttribute('href',stop?'#stop':'#arrow')
@@ -88,28 +187,30 @@ function showMenu(restoreFocus=false){
  root.classList.remove('menu');syncSidebar()
  if(wasOpen&&(restoreFocus||sidebar.contains(document.activeElement)))$('#menu').focus()
 }
-function navigate(id){
+function navigate(id,next=view,keepOpen=false){
  if(writing)return
- drafts.set(active,box.value)
- box.value=drafts.get(id)||''
- active=id;current=null;lastMessages='';showMenu();report()
+ drafts.set(draftKey(),box.value)
+ view=next;box.value=drafts.get(id??view)||''
+ active=id;current=null;lastMessages='';closeGeneration();if(!keepOpen)showMenu();report()
  $('#messages').replaceChildren()
  $('main').classList.toggle('fresh',!id)
  connected=false;resize()
  request('state')
- if(!id)box.focus()
+ if(!id&&!keepOpen)box.focus()
 }
 function renderHistory(list){
  const nav=$('#history');nav.replaceChildren()
  if(!list.length)nav.append(el('div','empty','暂无对话'))
  for(const c of list){
-  const row=el('div','row'+(active===c.id?' active':''))
+  const row=el('div','row sideItem'+(active===c.id?' active':''))
   const button=el('button','title')
   button.append(icon(c.busy?'clock':'bubble'),el('span','',c.title))
+  const w=workspace(c.workspace_id)
   button.title=c.title;button.onclick=()=>navigate(c.id)
   row.append(button)
+  if(w?.removed){const restore=el('button','','恢复');restore.onclick=()=>editSpace(w);row.append(restore)}
   if(!c.busy){
-   const del=el('button','icon remove');del.append(icon('trash'));del.title='删除对话';del.setAttribute('aria-label',del.title)
+   const del=el('button','ul-icon-button remove');del.append(icon('trash'));del.title='删除对话';del.setAttribute('aria-label',del.title)
    del.onclick=()=>{if(confirm('删除这段对话及其全部消息？'))request('delete',{id:c.id})}
    row.append(del)
   }
@@ -183,7 +284,7 @@ function updatePanel(){
 function syncJobs(data){
  jobs.clear()
  for(const t of data.processes||[]){t.title=data.chats.find(c=>c.id===t.session)?.title;jobs.set(t.execution_id,t)}
- $('#processButton').hidden=!data.shell
+
  $('#process-count').textContent=jobs.size
  $('#processButton').title='运行中的程序：'+jobs.size+' 个'
  $('#processButton').setAttribute('aria-label',$('#processButton').title)
@@ -268,28 +369,37 @@ function render(data){
  }
  const previous=active
  current=data.current;active=current?.id||null
- if(previous!==active)box.value=drafts.get(active)||''
+ if(previous!==active)box.value=drafts.get(draftKey())||''
  if(location.hash!==(active?'#'+active:''))history.replaceState(null,'',location.pathname+location.search+(active?'#'+active:''))
  $('#provider').textContent=data.provider
  $('#unsaved').hidden=!data.unsaved
- $('#tool-status').textContent=data.shell?'已启用本机文件与 '+data.shell+' 工具':'纯对话 · 本机工具已关闭'
+ renderScopes(data)
  contextWindows=data.context_windows||{}
  levels=data.levels||{}
  const ids=JSON.stringify([data.models,levels])
  if(lastModels!==ids){
   displayedModel=undefined
   picker.replaceChildren(...data.models.map(id=>new Option(id,id)))
+  modelOptions.replaceChildren(...data.models.map(id=>{
+   const button=el('button','model-option')
+   button.type='button';button.dataset.model=id
+   button.append(el('span','model-name',id),el('span','model-check','✓'))
+   button.lastChild.setAttribute('aria-hidden','true')
+   return button
+  }))
   lastModels=ids
  }
- showModel(current?.model||(data.models.includes(newModel)?newModel:data.model))
+ const model=current?.model||(data.models.includes(newModel)?newModel:data.models.includes(draftGeneration.model)?draftGeneration.model:data.model)
+ speed.value=current?.priority||!current&&draftGeneration.priority?'priority':''
+ showModel(model,current?current.level:(draftGeneration.model===model?draftGeneration.level:''))
  $('#title').textContent=current?.title||'新对话'
  $('#title').title=$('#title').textContent
  const progress=$('#progress')
  progress.hidden=!current?.run
  progress.textContent=current?.compacting?'正在压缩…':current?.run ? '模型请求 '+current.requests+' / '+current.max_steps : ''
  $('main').classList.toggle('fresh',!current)
- const historyKey=JSON.stringify([active,data.chats])
- if(historyKey!==lastHistory){renderHistory(data.chats);lastHistory=historyKey}
+ const historyKey=JSON.stringify([active,view,spaceKey,data.chats])
+ if(historyKey!==lastHistory){renderHistory(data.chats.filter(c=>scopeOf(c)===view));lastHistory=historyKey}
  syncJobs(data)
  const state=JSON.stringify([active,current?.before,current?.offset,current?.messages,current?.run,current?.preview,current?.compacting])
  if(state!==lastMessages){
@@ -306,12 +416,20 @@ async function request(action,extra={}){
  writing=action!=='state'
  if(writing)report()
  controls()
+ if(action==='send'&&!active)Object.assign(extra,{kind:view==='chat'?'chat':'harness',workspace_id:Number(view)||null})
+ if(action==='workspace')$('#saveSpace').disabled=true
  try{
   const r=await fetch('/api/harness',{method:'POST',headers:{'Content-Type':'application/json','x-laoda-console':'1'},body:JSON.stringify({action,id:active,...extra}),signal:AbortSignal.timeout(10000)})
   const text=await r.text()
   if(version!==seq)return
   if(!r.ok){
-   if(action==='set_model'&&current)showModel(current.model)
+   if(action==='workspace'){
+    const error=$('#spaceError');error.hidden=false
+    try{error.textContent=JSON.parse(text).error||text}catch{error.textContent=text}
+    return
+   }
+   if(action==='set_model'&&current)showModel(current.model,current.level)
+   if(action==='set_generation'&&current){speed.value=current.priority?'priority':'';showGeneration(current.model,current.level)}
    connected=false;try{report(JSON.parse(text).error||text)}catch{report(text)};return
   }
   const data=JSON.parse(text)
@@ -322,9 +440,16 @@ async function request(action,extra={}){
   }
   if(!connected)report()
   connected=true
+  if(action==='workspace'){
+   spaceDialog.close()
+   if(!extra.key||extra.remove||editing?.removed){
+    drafts.set(draftKey(),box.value);view=extra.remove?'harness':String(data.edited)
+    active=null;data.current=null;box.value=drafts.get(view)||'';lastMessages='';resize()
+   }
+  }
   if(action==='send'){
    if(box.value.trim()===extra.text)box.value=''
-   drafts.delete(active);lastMessages='';resize();box.focus()
+   drafts.delete(draftKey());lastMessages='';resize();box.focus()
   }
   if(action==='delete'){
    for(const [id,t] of finished)if(t.session===extra.id)finished.delete(id)
@@ -334,10 +459,11 @@ async function request(action,extra={}){
   render(data)
  }catch(err){
   if(version!==seq)return
+  if(action==='workspace'){const error=$('#spaceError');error.hidden=false;error.textContent='无法确认保存结果，请检查连接后重试。'}
   connected=false;report('无法连接本地服务，正在重试…')
  }finally{
   if(version===seq){
-   writing=false;controls()
+   $('#saveSpace').disabled=false;writing=false;controls()
    $('#connection').textContent=connected?'本地服务在线':'连接中断'
    root.classList.toggle('offline',!connected)
    timer=setTimeout(()=>request('state'),!connected?2500:current?.run?320:jobs.size?1200:5000)
@@ -346,11 +472,11 @@ async function request(action,extra={}){
 }
 $('#menu').onclick=()=>{
  root.classList.toggle(sidebarMedia.matches?'menu':'collapsed');syncSidebar()
- if(sidebarMedia.matches&&root.classList.contains('menu'))$('#new').focus()
+ if(sidebarMedia.matches&&root.classList.contains('menu'))$('#closeMenu').focus()
 }
 $('#overlay').onclick=$('#closeMenu').onclick=()=>showMenu(true)
 $('#new').onclick=()=>navigate(null)
-document.addEventListener('keydown',e=>{if(e.key==='Escape')showMenu(true)})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!spaceDialog.open)showMenu(true)})
 sidebarMedia.addEventListener('change',()=>{
  showMenu()
  if(sidebar.inert&&sidebar.contains(document.activeElement))$('#menu').focus()

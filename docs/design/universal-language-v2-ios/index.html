@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>通用设计语言 v2 · 设计语言与组件手册</title>
+  <title>通用设计语言 v2.2 · 设计语言与组件手册</title>
   <link rel="stylesheet" href="universal.css">
   <script src="catalog.js" defer></script>
 </head>
@@ -16,21 +16,18 @@
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v6h5M8 13h8M8 17h5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></symbol>
-    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
-    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4v.1"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6h4"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9 3-1 3-3 1 1 3-2 2 2 2-1 3 3 1 1 3h6l1-3 3-1-1-3 2-2-2-2 1-3-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/></symbol>
-    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   </defs>
 </svg>
 <a class="ul-skip" href="#main">跳到主要内容</a>
 <div class="ul-page">
   <header class="ul-masthead">
-    <div class="ul-brand"><svg class="ul-icon ul-icon-lg" aria-hidden="true"><use href="#i-mark"/></svg>通用设计语言 v2 <small>iOS / Web / TV</small></div>
+    <div class="ul-brand"><svg class="ul-icon ul-icon-lg" aria-hidden="true"><use href="#i-mark"/></svg>通用设计语言 v2.2 <small>iOS / Web / TV</small></div>
     <div class="ul-tools">
       <label class="ul-inline"><span class="ul-label">主题</span><select class="ul-select" id="theme" aria-label="预览主题"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
       <label class="ul-inline"><span class="ul-label">密度</span><select class="ul-select" id="density" aria-label="列表密度"><option value="comfortable">舒展</option><option value="compact">紧凑</option></select></label>
@@ -40,16 +37,37 @@
     <div class="ul-hero">
       <p class="ul-label">通用设计语言 / Web · App · TV</p>
       <h1>让内容自然呈现。</h1>
-      <p>iOS 的清晰层级，桌面的紧凑节奏。Web 默认 14px 正文、32px 控件；TV 保留舒展空间。</p>
+      <p>iOS 的清晰层级，桌面的紧凑节奏。Web 默认 14px 正文、32px 按钮，单行输入框约 36px 高。TV 保留舒展空间。</p>
     </div>
     <nav class="ul-inline" aria-label="手册目录">
-      <a href="#foundation">基础</a><a href="#brand">Logo</a><a href="#components">组件</a><a href="#patterns">通用组合</a><a href="#states">状态反馈</a><a href="mobile.html">手机适配 ↗</a><a href="tv.html">TV 适配 ↗</a><a href="#delivery">规范与参数</a>
+      <a href="#foundation">基础</a><a href="#shape">圆角</a><a href="#brand">Logo</a><a href="#components">组件</a><a href="#patterns">通用组合</a><a href="#states">状态反馈</a><a href="mobile.html">手机适配 ↗</a><a href="tv.html">TV 适配 ↗</a><a href="#delivery">规范与参数</a>
     </nav>
 
     <section class="ul-section" id="foundation">
       <h2>01 / 基础</h2>
       <p>颜色按用途命名。普通内容保持开放，必要的交互边界清晰可见。</p>
       <div class="ul-swatches" id="swatches" aria-label="当前主题的设计颜色"></div>
+      <div id="shape" class="ul-specimen">
+        <h3>圆角与嵌套</h3>
+        <div class="ul-shapes">
+          <div class="ul-stack">
+            <div class="ul-row selected"><svg class="ul-icon" aria-hidden="true"><use href="#i-check"/></svg>选中行</div>
+            <span class="ul-label">选中底色 · 8px</span>
+          </div>
+          <label class="ul-stack">
+            <input class="ul-input" placeholder="点击查看焦点">
+            <span class="ul-label">输入框 · 8px，贴边细线 1px</span>
+          </label>
+          <div class="ul-stack">
+            <div class="ul-shape-nest"><span>内缩 8px</span></div>
+            <span class="ul-label">面板 · 外角 24px，内角 16px</span>
+          </div>
+          <div class="ul-stack">
+            <button type="button" class="ul-button" data-new aria-haspopup="dialog">打开对话框</button>
+            <span class="ul-label">胶囊按钮 · 对话框 28px</span>
+          </div>
+        </div>
+      </div>
       <div class="ul-grid" style="margin-top:32px">
         <div class="ul-specimen">
           <h3>文字层级</h3>
@@ -62,12 +80,11 @@
           </div>
         </div>
         <div class="ul-specimen">
-          <h3>间距与形状</h3>
+          <h3>间距节奏</h3>
           <div class="ul-space-samples" aria-label="间距 4、8、12、16、24、32、48">
             <span><i style="height:4px"></i>4</span><span><i style="height:8px"></i>8</span><span><i style="height:12px"></i>12</span><span><i style="height:16px"></i>16</span><span><i style="height:24px"></i>24</span><span><i style="height:32px"></i>32</span><span><i style="height:48px"></i>48</span>
           </div>
           <p class="ul-muted">8 基础节奏 · 20 手机边距 · 24 Web 分节间距</p>
-          <div class="ul-inline"><span class="ul-tag">Web 控件 8</span><span class="ul-tag">Web 容器 12</span><span class="ul-tag">Web 浮层 16</span></div>
         </div>
       </div>
     </section>
@@ -79,29 +96,32 @@
       <div class="ul-grid">
         <div class="ul-inline"><img src="../../../apps/laoda-kuaipao-ios/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="40" height="40" alt="">牢大快跑 · iOS</div>
         <div class="ul-inline"><img src="../../../apps/laoda-tv/app/src/main/res/drawable-nodpi/launcher_art.png" width="40" height="40" alt=""><img src="../../../apps/laoda-tv/app/src/main/res/drawable-nodpi/tv_banner.png" width="80" height="45" alt="启动器横幅">牢大电视 · TV</div>
-        <div class="ul-inline"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>牢大中枢 · 模块入口旁</div>
-        <div class="ul-inline"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#123b38"/><path d="M9 29V17a11 11 0 0 1 22 0v12M15 29V17a5 5 0 0 1 10 0v12" stroke="#77f2c3" fill="none" stroke-width="3.2" stroke-linecap="round"/></svg>Laoda Gateway · 登录与管理</div>
+        <div class="ul-inline"><img src="brand/laoda.png" width="40" height="40" alt="">牢大中枢 · 模块入口旁</div>
+        <div class="ul-inline"><img src="brand/laoda.png" width="40" height="40" alt="">Laoda Gateway · 登录与管理</div>
       </div>
       <p><a href="BRAND.md">查看图标来源与应用内用法</a></p>
     </section>
 
     <section class="ul-section" id="components">
       <h2>02 / 通用组件</h2>
-      <p>主操作使用蓝色；表单用淡底分组，保留标签、焦点与错误提示。</p>
+      <p>操作按钮用居中文字，收藏和关闭可单独使用图标。输入框聚焦时，原位的细边框变蓝。</p>
       <div class="ul-grid">
         <div class="ul-specimen ul-stack">
           <h3>操作</h3>
-          <div class="ul-inline"><button class="ul-button" data-new><svg class="ul-icon" aria-hidden="true"><use href="#i-plus"/></svg>新建内容</button><button class="ul-button secondary" data-feedback="次按钮：低强调的普通操作。">次要操作</button><button class="ul-button text" data-feedback="文字动作：适合低强调入口。">了解更多</button></div>
+          <div class="ul-inline"><button class="ul-button" data-new>新建内容</button><button class="ul-button secondary" data-feedback="次按钮：低强调的普通操作。">次要操作</button><button class="ul-button text" data-feedback="文字动作：适合低强调入口。">了解更多</button></div>
           <div class="ul-inline"><button class="ul-button" disabled>暂不可用</button><button class="ul-button" id="save-demo">保存示例</button><button class="ul-button text" style="color:var(--ul-danger)" id="delete-demo">删除示例</button></div>
-          <div class="ul-inline"><button class="ul-icon-button" data-favorite aria-pressed="false" aria-label="收藏组件示例"><svg class="ul-icon" aria-hidden="true"><use href="#i-star"/></svg></button><span class="ul-label">图标按钮保留独立触达区</span></div>
-          <div class="ul-menu-anchor"><button class="ul-button secondary" id="menu-trigger" aria-expanded="false" aria-controls="action-menu">更多操作 <svg class="ul-icon" aria-hidden="true"><use href="#i-more"/></svg></button><div class="ul-menu" id="action-menu" role="group" aria-label="示例操作" hidden><button data-menu-action="已选择复制示例；此处仅展示反馈。">复制</button><button data-menu-action="已选择归档示例；未改变业务数据。">归档</button><button data-menu-action="已选择查看详情示例。">查看详情</button></div></div>
+          <div class="ul-inline"><button class="ul-icon-button" data-favorite aria-pressed="false" aria-label="收藏组件示例"><svg class="ul-icon" aria-hidden="true"><use href="#i-star"/></svg></button><span class="ul-label">图标按钮无底色，悬停变色，按下时淡化，保留独立触达区</span></div>
+          <div class="ul-menu-anchor"><button class="ul-button secondary" id="menu-trigger" aria-expanded="false" aria-controls="action-menu">更多操作</button><div class="ul-menu" id="action-menu" role="group" aria-label="示例操作" hidden><button data-menu-action="已选择复制示例；此处仅展示反馈。">复制</button><button data-menu-action="已选择归档示例；未改变业务数据。">归档</button><button data-menu-action="已选择查看详情示例。">查看详情</button></div></div>
         </div>
         <div class="ul-specimen">
           <h3>输入与验证</h3>
           <form class="ul-stack" id="sample-form" novalidate>
             <label class="ul-field" for="sample-name"><span>名称</span><input class="ul-input" id="sample-name" name="name" maxlength="40" placeholder="例如：设计原则" aria-describedby="name-help name-error" required><span class="ul-field-help" id="name-help">不超过 40 个字符。输入不会上传。</span></label>
             <span class="ul-error" id="name-error" role="alert" hidden>请填写名称。</span>
-            <label class="ul-field" for="sample-category"><span>类型</span><select class="ul-select ul-input" id="sample-category"><option>文档</option><option>清单</option><option>文件夹</option></select></label>
+            <div class="ul-grid">
+              <label class="ul-field" for="sample-category"><span>类型</span><select class="ul-select ul-input" id="sample-category"><option>文档</option><option>清单</option><option>文件夹</option></select></label>
+              <label class="ul-field"><span>编号（已禁用）</span><input class="ul-input" value="自动分配" disabled></label>
+            </div>
             <button class="ul-button" type="submit" style="justify-self:start">验证表单</button>
             <div class="ul-state success" id="form-success" role="status" hidden><svg class="ul-icon" aria-hidden="true"><use href="#i-check"/></svg>内容有效，示例已通过。</div>
           </form>
@@ -127,19 +147,20 @@
     <section class="ul-section" id="patterns">
       <h2>03 / 通用组件组合</h2>
       <p>仅展示搜索、筛选、列表与详情的组件组合，不是统一布局要求。导航栏目、侧栏、列数和内容顺序由各应用任务决定。</p>
+      <p class="ul-label">侧栏列表若带次要操作，应放在行内右侧，按钮自身无底色。鼠标模式下默认隐藏，悬停整行或键盘焦点进入时显示；选中不使按钮常显。无悬停的触控模式保留可见入口。</p>
       <div class="ul-app">
         <aside class="ul-app-sidebar" aria-label="内容示例的侧栏">
           <div class="ul-inline"><svg class="ul-icon" aria-hidden="true"><use href="#i-mark"/></svg><strong style="font-weight:500">组合示例</strong></div>
           <nav aria-label="内容示例导航"><a href="#patterns" aria-current="page"><svg class="ul-icon" aria-hidden="true"><use href="#i-folder"/></svg>资料库</a><a href="#states"><svg class="ul-icon" aria-hidden="true"><use href="#i-clock"/></svg>状态示例</a><a href="#delivery"><svg class="ul-icon" aria-hidden="true"><use href="#i-settings"/></svg>规范与参数</a></nav>
         </aside>
         <div class="ul-app-main">
-          <div class="ul-app-header"><h3>资料库</h3><button class="ul-button" data-new><svg class="ul-icon" aria-hidden="true"><use href="#i-plus"/></svg>新建</button></div>
+          <div class="ul-app-header"><h3>资料库</h3><button class="ul-button" data-new>新建</button></div>
           <label class="ul-search"><svg class="ul-icon" aria-hidden="true"><use href="#i-search"/></svg><span class="ul-sr">搜索示例内容</span><input id="library-search" type="search" placeholder="搜索内容" autocomplete="off"></label>
           <div class="ul-tabs" id="library-tabs" role="tablist" aria-label="内容类型" style="margin-top:16px"><button role="tab" type="button" id="tab-all" aria-controls="library-panel" aria-selected="true" data-filter="all">全部</button><button role="tab" type="button" id="tab-document" aria-controls="library-panel" aria-selected="false" tabindex="-1" data-filter="文档">文档</button><button role="tab" type="button" id="tab-list" aria-controls="library-panel" aria-selected="false" tabindex="-1" data-filter="清单">清单</button></div>
           <div id="library-panel" role="tabpanel" aria-labelledby="tab-all"><p class="ul-label" style="margin:20px 16px 8px">最近更新</p><div id="library-rows"></div><div class="ul-empty" id="library-empty" hidden><svg class="ul-icon" aria-hidden="true"><use href="#i-search"/></svg><p>没有找到匹配内容</p><button class="ul-button text" id="clear-search">清除搜索与筛选</button></div></div>
           <p class="ul-app-footer" id="library-count" role="status">4 项内容</p>
         </div>
-        <aside class="ul-app-inspector" aria-labelledby="preview-title"><span class="ul-label">预览</span><h3 id="preview-title">设计原则</h3><p class="ul-label" id="preview-meta">文档 · 今天 10:24</p><div class="ul-reading" id="preview-copy"><p>让内容自然呈现。</p><p>保持一致的节奏。</p><p>让操作靠近内容。</p></div><button class="ul-button text ul-detail-link" id="open-preview">打开文档 <svg class="ul-icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></aside>
+        <aside class="ul-app-inspector" aria-labelledby="preview-title"><span class="ul-label">预览</span><h3 id="preview-title">设计原则</h3><p class="ul-label" id="preview-meta">文档 · 今天 10:24</p><div class="ul-reading" id="preview-copy"><p>让内容自然呈现。</p><p>保持一致的节奏。</p><p>让操作靠近内容。</p></div><button class="ul-button text ul-detail-link" id="open-preview">打开文档</button></aside>
       </div>
       <div class="ul-specimen" style="margin-top:32px">
         <h3>数据列表</h3>
@@ -151,7 +172,7 @@
       <h2>04 / 状态与反馈</h2>
       <p>反馈紧跟对应任务。错误保留内容，等待明确，空状态提供下一步。</p>
       <div class="ul-grid three">
-        <div class="ul-specimen"><h3>首次为空</h3><div class="ul-empty"><svg class="ul-icon" aria-hidden="true"><use href="#i-folder"/></svg><p>暂无内容</p><p class="ul-label">创建第一份文档。</p><button class="ul-button text" data-new>＋ 新建文档</button></div></div>
+        <div class="ul-specimen"><h3>首次为空</h3><div class="ul-empty"><svg class="ul-icon" aria-hidden="true"><use href="#i-folder"/></svg><p>暂无内容</p><p class="ul-label">创建第一份文档。</p><button class="ul-button text" data-new>新建文档</button></div></div>
         <div class="ul-specimen ul-stack"><h3>进度与加载</h3><label for="example-progress">内容导入（示例） <span class="ul-number">60%</span></label><progress class="ul-progress" id="example-progress" value="60" max="100">60%</progress><div class="ul-inline ul-muted"><span class="ul-spinner" aria-hidden="true"></span><span>正在准备内容</span></div><div class="ul-skeleton" aria-hidden="true"></div><div class="ul-skeleton" style="width:65%" aria-hidden="true"></div></div>
         <div class="ul-specimen ul-stack"><h3>失败与恢复</h3><div class="ul-state danger"><svg class="ul-icon" aria-hidden="true"><use href="#i-alert"/></svg>修改尚未保存</div><p class="ul-muted" style="margin:0">内容已保留，请重试保存。</p><button class="ul-button secondary" id="retry-demo" style="justify-self:start">重试示例</button><button class="ul-button text" id="toast-demo" style="justify-self:start">查看结果反馈</button></div>
       </div>
@@ -162,7 +183,7 @@
       <p>共享组件和语义，按应用任务组织页面。Web 保留键盘与指针行为，App 保留返回、触控、安全区与动态字号。</p>
       <div class="ul-grid"><div class="ul-reading"><h3 style="font-size:1rem;font-weight:500">必须一致</h3><p>颜色用途、文字层级、间距节奏、主次操作、状态意义、必要的焦点和错误反馈。</p></div><div class="ul-reading"><h3 style="font-size:1rem;font-weight:500">允许变化</h3><p>内容密度、导航目的地、媒体封面、业务布局、专用控制与平台原生系统交互。</p></div></div>
       <div class="ul-footer-links"><a href="DESIGN_LANGUAGE.md">完整设计规范</a><a href="tokens.json" download>下载设计参数</a><a href="IMPLEMENTATION.md">平台接入说明</a><a href="tv.html">TV 控件与焦点适配</a><a href="mobile.html">手机适配与通用组合（非统一布局）</a><a href="VALIDATION.md">验证记录</a></div>
-      <p class="ul-footnote">Universal Language v2.1 · 设计语言与参考实现。所有交互都在本页演示，不上传数据，不执行真实账户、同步或文件操作。</p>
+      <p class="ul-footnote">Universal Language v2.2 · 设计语言与参考实现。所有交互都在本页演示，不上传数据，不执行真实账户、同步或文件操作。</p>
     </section>
   </main>
 </div>

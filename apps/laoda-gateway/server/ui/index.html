@@ -1,40 +1,24 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="system">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Laoda Gateway</title>
+<link rel="icon" type="image/png" href="/brand.png">
+<link rel="stylesheet" href="/universal.css">
 <link rel="stylesheet" href="/style.css">
 <script defer src="/app.js"></script>
 </head>
 <body>
-<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-<symbol id="logo" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#123b38"/><path d="M9 29V17a11 11 0 0 1 22 0v12M15 29V17a5 5 0 0 1 10 0v12" stroke="#77f2c3" fill="none" stroke-width="3.2" stroke-linecap="round"/></symbol>
-</svg>
 <div id="loading" role="status">正在连接 Gateway…</div>
 <main id="welcome" hidden>
   <section class="login-card">
     <div class="art">
-      <div class="brand"><svg><use href="#logo"/></svg>Laoda Gateway</div>
-      <svg class="tunnel" viewBox="0 0 400 348" aria-hidden="true">
-        <defs>
-          <linearGradient id="arch" x2="0.85" y2="1"><stop stop-color="#c5ffe5"/><stop offset=".53" stop-color="#59dfb4"/><stop offset="1" stop-color="#54c9c6" stop-opacity=".1"/></linearGradient>
-          <path id="gate" d="M-114 150V0a114 114 0 1 1 228 0v150"/>
-        </defs>
-        <g transform="translate(200 167)" stroke="url(#arch)" fill="none" stroke-width="1.6">
-          <use href="#gate"/><use href="#gate" transform="translate(0 8)scale(.92)"/><use href="#gate" transform="translate(0 16)scale(.84)"/>
-          <use href="#gate" transform="translate(0 24)scale(.76)"/><use href="#gate" transform="translate(0 32)scale(.68)"/>
-          <use href="#gate" transform="translate(0 40)scale(.6)"/><use href="#gate" transform="translate(0 48)scale(.52)"/>
-          <use href="#gate" transform="translate(0 56)scale(.44)"/><use href="#gate" transform="translate(0 64)scale(.36)"/>
-          <use href="#gate" transform="translate(0 72)scale(.28)"/><use href="#gate" transform="translate(0 80)scale(.2)"/>
-          <path d="M-200 57H-128Q-111 57-111 74V90Q-111 108-91 108H-40Q0 108 0 75M200 12H135Q106 12 106 44V63Q106 80 89 80H55" stroke="#92f9cb" opacity=".8"/>
-          <g fill="#adffdb" stroke="#235b51" stroke-width="4"><circle cx="-147" cy="57" r="6"/><circle cx="162" cy="12" r="6"/><circle cy="75" r="7"/></g>
-        </g>
-      </svg>
-      <div class="host"><span class="dot"></span><span data-host></span></div>
+      <div class="brand"><img src="/brand.png" width="40" height="40" alt="">Laoda Gateway</div>
+      <div class="host"><span data-host></span></div>
     </div>
     <div class="login-content">
-      <div class="brand mobile"><svg><use href="#logo"/></svg>Laoda Gateway</div>
+      <div class="brand mobile"><img src="/brand.png" width="40" height="40" alt="">Laoda Gateway</div>
       <section id="loginBox">
         <h1>登录网关</h1><p id="intro">使用网关账号继续访问</p>
         <form id="login">
@@ -53,7 +37,7 @@
 <div id="dashboard" hidden>
 <header>
   <div class="wrap top">
-    <div class="brand"><svg><use href="#logo"/></svg>Laoda Gateway</div>
+    <div class="brand"><img src="/brand.png" width="40" height="40" alt="">Laoda Gateway</div>
     <nav><button data-tab="routes">隧道管理</button><button data-tab="accounts">账号管理</button></nav>
     <details id="userMenu"><summary><span class="avatar">A</span>admin<span id="chevron"></span></summary>
       <div class="menu"><button data-action="change">修改密码</button><button data-action="logout">退出登录</button></div>
@@ -61,7 +45,7 @@
   </div>
 </header>
 <main class="wrap content">
-  <section class="headline"><div><h1 id="title"></h1><div class="domain"><span class="dot"></span><span data-host></span></div></div>
+  <section class="headline"><div><h1 id="title"></h1><div class="domain"><span data-host></span></div></div>
     <div class="actions"><button id="refresh" aria-label="刷新" title="刷新"></button><button class="primary" data-action="create" id="add">添加账号</button></div>
   </section>
   <div id="metrics"></div>

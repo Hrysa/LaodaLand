@@ -2,7 +2,7 @@
 use anyhow::{Context, Result, ensure};
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, Request, State},
+    extract::{DefaultBodyLimit, Path, Request, State},
     http::{Method, StatusCode, header},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
@@ -14,6 +14,38 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
+
+include!(concat!(env!("OUT_DIR"), "/preview_assets.rs"));
+
+fn serve_preview(name: &str) -> Response {
+    match preview_asset(name) {
+        Some((mime, bytes)) => (
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn home_page() -> Response {
+    if preview_asset("app.html").is_some() {
+        serve_preview("app.html")
+    } else {
+        legacy_page()
+    }
+}
+
+fn legacy_page() -> Response {
+    Html(include_str!("../ui/index.html")).into_response()
+}
+
+async fn preview_file(Path(path): Path<String>) -> Response {
+    serve_preview(&format!("assets/{path}"))
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -180,12 +212,14 @@ impl Modules {
         self.settings = settings;
         let result = self.activate().await;
         if let Err(error) = result {
+            tracing::warn!("模块配置应用失败");
             self.deactivate().await;
             self.settings = old;
             let _ = self.activate().await;
             return Err(error);
         }
         if let Err(error) = self.save().await {
+            tracing::error!("模块配置保存失败");
             self.deactivate().await;
             self.settings = old;
             let _ = self.activate().await;
@@ -281,13 +315,19 @@ pub async fn start(
     if modules.settings.proxy.enabled {
         match Modules::proxy(&modules.settings.proxy).await {
             Ok(proxy) => modules.proxy = Some(proxy),
-            Err(e) => modules.proxy_error = Some(e.to_string()),
+            Err(e) => {
+                tracing::error!("代理启动失败");
+                modules.proxy_error = Some(e.to_string());
+            }
         }
     }
     if modules.settings.harness.enabled {
         match modules.harness(&modules.settings.harness).await {
             Ok(harness) => modules.harness = Some(harness),
-            Err(e) => modules.harness_error = Some(e.to_string()),
+            Err(e) => {
+                tracing::error!("Harness启动失败");
+                modules.harness_error = Some(e.to_string());
+            }
         }
     }
     let admin = Arc::new(Admin {
@@ -305,10 +345,10 @@ pub async fn start(
     let address = listener.local_addr()?;
     let port = address.port();
     let mut router = Router::new()
-        .route(
-            "/",
-            get(|| async { Html(include_str!("../ui/index.html")) }),
-        )
+        .route("/app.html", get(|| async { serve_preview("app.html") }))
+        .route("/legacy.html", get(|| async { legacy_page() }))
+        .route("/assets/{*path}", get(preview_file))
+        .route("/", get(|| async { home_page() }))
         .route(
             "/hub.css",
             get(|| async {
@@ -358,6 +398,7 @@ pub async fn start(
                 )
             }),
         )
+        .route("/brand.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], include_bytes!("../../frontend/src/assets/brand.png").as_slice()) }))
         .route("/api/state", get(state))
         .route("/api/settings", post(settings))
         .route("/api/appearance", post(appearance))

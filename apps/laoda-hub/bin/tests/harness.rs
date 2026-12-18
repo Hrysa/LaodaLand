@@ -32,8 +32,10 @@ fn config(url: &str) -> Value {
 
 fn assert_deployment_prompt(request: &Value) {
     let prompt = request["instructions"].as_str().unwrap();
-    assert!(prompt.contains("make hub-update"));
-    assert!(prompt.contains("避免重复触发更新"));
+    assert!(prompt.contains("AGENTS.md"));
+    let instructions = include_str!("../../AGENTS.md");
+    assert!(instructions.contains("node make.mjs hub-update"));
+    assert!(instructions.contains("避免重复触发更新"));
 }
 
 fn assert_default_tools(request: &Value, web: bool) {
@@ -171,6 +173,10 @@ fn start_web(dir: &std::path::Path, args: &[&str]) -> (Service, String) {
             .env("LAODA_ADMIN_PORT", address.port().to_string())
             .env("LAODA_ADMIN_BIND", address.to_string())
             .env("LAODA_DATA_DIR", &state)
+            .env_remove("HOME")
+            .env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, &state)
+            .env("CODEX_HOME", launch.join("other-codex"))
+            .env_remove("OPENAI_API_KEY")
             .env("NO_PROXY", "127.0.0.1")
             .stdout(Stdio::null())
             .spawn()
@@ -191,6 +197,41 @@ fn start_web(dir: &std::path::Path, args: &[&str]) -> (Service, String) {
     }
     assert!(ready, "Hub management listener not ready");
     (proc, base)
+}
+
+#[tokio::test]
+async fn blank_codex_home_loads_user_catalog_and_stays_blank_after_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let codex = dir.path().join(".codex");
+    std::fs::create_dir(&codex).unwrap();
+    std::fs::write(
+        codex.join("models_cache.json"),
+        json!({"models":[{"slug":"offline-model","context_window":128000}]}).to_string(),
+    )
+    .unwrap();
+    let path = dir.path().join("settings.json");
+    std::fs::write(&path, "{}").unwrap();
+    let (_service, base) = start_web(dir.path(), &[]);
+    let mut settings: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(settings["proxy"]["options"]["codex_home"], "");
+    settings["proxy"]["enabled"] = json!(true);
+    settings["proxy"]["bind"] = json!("127.0.0.1:0");
+    settings["harness"]["enabled"] = json!(true);
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .unwrap()
+        .post(format!("{base}api/settings"))
+        .header("origin", base.trim_end_matches('/'))
+        .header("x-laoda-console", "1")
+        .json(&settings)
+        .send()
+        .await
+        .unwrap();
+    let state: Value = response.json().await.unwrap();
+    assert_eq!(state["harness"]["running"], true, "{}", state["error"]);
+    let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["proxy"]["options"]["codex_home"], "");
 }
 
 #[tokio::test]
@@ -270,8 +311,17 @@ async fn web_dialogue_cancellation_and_history() {
         .build()
         .unwrap();
     let page = http.get(&base).send().await.unwrap().text().await.unwrap();
-    assert!(page.contains("新建对话"));
-    assert!(page.contains("切换模型"));
+    assert!(page.contains("assets/app-") || page.contains("home-view"));
+    let legacy = http
+        .get(format!("{base}legacy.html"))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(legacy.contains("新建对话"));
+    assert!(legacy.contains("id=\"generation-menu\""));
     let post = |body: Value| {
         http.post(format!("{base}api/harness"))
             .header("origin", base.trim_end_matches('/'))
@@ -392,9 +442,19 @@ async fn web_dialogue_cancellation_and_history() {
             .status(),
         409
     );
+    assert_eq!(
+        post(json!({"action":"set_generation","id":b,"level":"minimal","priority":true}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
     api(json!({"action":"send","id":b,"text":"接着聊","level":"deep","priority":true})).await;
     let resumed = wait(b).await;
     assert_eq!(resumed["messages"][5]["text"], "完成");
+    assert_eq!(resumed["level"], "deep");
+    assert_eq!(resumed["priority"], true);
     assert_eq!(resumed["messages"][1]["model"], "other");
     assert_eq!(resumed["messages"][5]["model"], "gpt-6.3-astra");
     let last = requests.try_recv().unwrap();
@@ -505,6 +565,12 @@ async fn web_resumes_interrupted_turn_after_kill_with_completed_history() {
     assert!(req.get("tools").is_none());
     assert_deployment_prompt(&req);
     api(&base, json!({"action":"set_model","id":id,"model":"other"})).await;
+    let settings = api(
+        &base,
+        json!({"action":"set_generation","id":id,"priority":true}),
+    )
+    .await;
+    assert_eq!(settings["current"]["priority"], true);
     api(&base, json!({"action":"send","id":id,"text":"未完成"})).await;
     requests.recv_timeout(timeout).unwrap();
     drop(proc);
@@ -514,6 +580,8 @@ async fn web_resumes_interrupted_turn_after_kill_with_completed_history() {
 
     assert_eq!(recovered["title"], "你好");
     assert_eq!(recovered["model"], "other");
+    assert_eq!(recovered["priority"], true);
+    assert_eq!(recovered["level"], Value::Null);
     assert_eq!(recovered["messages"][1]["model"], "gpt-6.3-astra");
     assert_eq!(recovered["messages"][2]["text"], "未完成");
     assert_eq!(recovered["messages"].as_array().unwrap().len(), 4);
@@ -523,6 +591,7 @@ async fn web_resumes_interrupted_turn_after_kill_with_completed_history() {
     assert_deployment_prompt(&req);
     assert!(req["instructions"].as_str().unwrap().contains("服务重启"));
     assert_eq!(req["model"], "other");
+    assert_eq!(req["service_tier"], "priority");
     assert_eq!(
         req["input"],
         json!([
@@ -707,4 +776,105 @@ async fn web_background_task_link_logs_stop_and_history() {
     assert_eq!(saved["status"], "stopped");
     assert_eq!(saved["stdout"], "ready");
     assert_eq!(api(&base, state).await["processes"], json!([]));
+}
+
+#[tokio::test]
+async fn chat_and_workspace_boundaries() {
+    use std::{fs, time::Duration};
+    let write = call(
+        "write",
+        "write_file",
+        r#"{"path":"relative.txt","content":"ok"}"#,
+    );
+    let (url, requests) = mock(vec![
+        answer(),
+        vec![completed(json!([write]))],
+        answer(),
+        answer(),
+    ]);
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("models.json"), config(&url).to_string()).unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("AGENTS.md"), "workspace rules marker").unwrap();
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let api = async |base: &str, body: Value| {
+        client
+            .post(format!("{base}api/harness"))
+            .header("origin", base.trim_end_matches('/'))
+            .header("x-laoda-console", "1")
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap()
+    };
+    let wait = async |base: &str, id: &Value| {
+        assert!(id.is_number());
+        for _ in 0..200 {
+            let s = api(base, json!({"action":"state","id":id})).await;
+            if s["current"]["run"].is_null() {
+                return s["current"].clone();
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("timeout")
+    };
+    let (service, base) = start_web(dir.path(), &[]);
+    let a = api(&base, json!({"action":"send","kind":"chat","text":"chat"})).await;
+    let chat = &a["current"]["id"];
+    assert_eq!(wait(&base, chat).await["kind"], "chat");
+    assert!(requests.recv().unwrap().get("tools").is_none());
+    let create = api(&base, json!({"action":"workspace","root":root})).await;
+    let key = &create["edited"];
+    assert!(key.is_number(), "{create}");
+    assert!(
+        api(
+            &base,
+            json!({"action":"send","id":chat,"workspace_id":key,"text":"bad"})
+        )
+        .await["error"]
+            .is_string()
+    );
+    let b = api(
+        &base,
+        json!({"action":"send","workspace_id":key,"kind":"harness","text":"write"}),
+    )
+    .await;
+    let id = &b["current"]["id"];
+    assert_eq!(wait(&base, id).await["workspace_id"], *key);
+    assert!(
+        requests.recv().unwrap()["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("workspace rules marker")
+    );
+    requests.recv().unwrap();
+    assert_eq!(fs::read_to_string(root.join("relative.txt")).unwrap(), "ok");
+    drop(service);
+    let (_service, base) = start_web(dir.path(), &[]);
+    assert_eq!(wait(&base, id).await["workspace_id"], *key);
+    api(&base, json!({"action":"send","id":chat,"text":"again"})).await;
+    assert_eq!(wait(&base, chat).await["kind"], "chat");
+    assert!(requests.recv().unwrap().get("tools").is_none());
+    let moved = dir.path().join("moved");
+    fs::rename(&root, &moved).unwrap();
+    let retry = json!({"action":"send","id":id,"text":"bad"});
+    assert!(api(&base, retry.clone()).await["error"].is_string());
+    let edit = api(
+        &base,
+        json!({"action":"workspace","key":key,"name":"new","root":moved}),
+    )
+    .await;
+    assert_eq!(edit["workspaces"][0]["available"], true);
+    api(&base, json!({"action":"workspace","key":key,"remove":true})).await;
+    assert!(api(&base, retry).await["error"].is_string());
+    assert_eq!(wait(&base, id).await["title"], "write");
+    assert!(moved.join("relative.txt").exists());
 }

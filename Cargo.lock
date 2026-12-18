@@ -1347,6 +1347,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
  "walkdir",
  "windows-sys 0.61.2",
 ]

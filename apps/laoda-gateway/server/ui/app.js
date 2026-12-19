@@ -19,7 +19,6 @@ const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const badge = (label,kind='')=>`<span class="badge ${kind}">${label}</span>`;
 const metric = (label,n,glyph)=>`<div class="metric"><span class="tile">${icon(glyph)}</span><div><small>${label}</small><strong>${n}</strong></div></div>`;
 const action = (cmd,title,danger=false)=>`<button data-action="${cmd}" class="${danger?'danger':''}">${title}</button>`;
-const routeTab=()=>location.hash!=='#accounts';
 let state, filter=0, timer, pending, serial=0;
 const dialog=$('dialog');
 for (const el of document.querySelectorAll('[data-host]')) el.textContent=location.host;
@@ -29,7 +28,7 @@ $('chevron').innerHTML=icon('chevron');
 $('cancelX').innerHTML=icon('close');
 $('show').innerHTML=icon('eye');
 if (location.search.startsWith('?flow=')) $('intro').textContent='登录后将自动返回你访问的服务';
-if (location.search==='?expired') $('intro').textContent='授权已过期，请重新打开隧道链接。';
+if (location.search==='?expired') $('intro').textContent='授权已过期，请重新打开应用链接。';
 $('show').onclick=()=>{
   const input=$('login').elements.password, show=input.type==='password';
   input.type=show?'text':'password';
@@ -51,55 +50,36 @@ async function api(path,body){
   }
   return data;
 }
-function duration(s){
-  if(s<60) return s+' 秒';
-  if(s<3600) return Math.floor(s/60)+' 分钟';
-  if(s<86400) return Math.floor(s/3600)+' 小时 '+Math.floor(s%3600/60)+' 分';
-  return Math.floor(s/86400)+' 天 '+Math.floor(s%86400/3600)+' 小时';
-}
 function render(){
   if(!state?.admin) return;
-  const routes=routeTab(), {accounts,routes:list}=state;
-  const http=list.filter(r=>r.kind!=='tcp').length;
+  const {accounts}=state;
   const enabled=accounts.filter(a=>a.enabled).length;
-  const labels=routes?['全部','HTTP','TCP','需登录','已关闭']:['全部','已启用','已停用'];
-  const columns=routes?['公网地址','协议','访问方式','客户端 IP','在线时长','操作']:['账号','角色','状态','有效会话','操作'];
-  $('add').hidden=routes;
-  $('title').textContent=routes?'隧道管理':'账号管理';
-  document.title=$('title').textContent+' · Laoda Gateway';
-  document.querySelectorAll('nav button').forEach(el=>{ const active=routes===(el.dataset.tab==='routes'); el.classList.toggle('active',active); el.setAttribute('aria-current',active?'page':'false'); });
-  $('metrics').innerHTML=(routes?[
-    metric('在线隧道',list.length,'routes'),metric('HTTP 隧道',http,'globe'),metric('TCP 隧道',list.length-http,'tcp'),
-    metric('需登录',list.filter(r=>r.kind==='http-auth').length,'lock')]:[
+  const labels=['全部','已启用','已停用'];
+  const columns=['账号','角色','状态','有效会话','操作'];
+  $('add').hidden=false;
+  $('title').textContent='账号管理';
+  document.title='账号管理 · Laoda Gateway';
+  $('metrics').innerHTML=[
     metric('全部账号',accounts.length,'accounts'),metric('已启用',enabled,'globe'),metric('已停用',accounts.length-enabled,'lock'),
-    metric('有效会话',accounts.reduce((n,a)=>n+a.sessions,0),'tcp')]).join('');
+    metric('有效会话',accounts.reduce((n,a)=>n+a.sessions,0),'tcp')].join('');
   $('filters').innerHTML=labels.map((l,i)=>`<button data-index="${i}" class="${filter===i?'active':''}">${l}</button>`).join('');
-  $('search').placeholder=routes?'搜索地址或客户端 IP':'搜索账号';
+  $('search').placeholder='搜索账号';
   $('thead').innerHTML='<tr>'+columns.map(c=>'<th>'+c+'</th>').join('')+'</tr>';
   const q=$('search').value.trim().toLowerCase();
-  const items=(routes?list:accounts).filter(x=>{
-    if(routes) return [true,x.kind!=='tcp',x.kind==='tcp',x.kind==='http-auth',!x.enabled][filter] && (x.address+' '+x.peer).toLowerCase().includes(q);
-    return [true,x.enabled,!x.enabled][filter] && x.name.toLowerCase().includes(q);
-  });
+  const items=accounts.filter(x=>[true,x.enabled,!x.enabled][filter] && x.name.toLowerCase().includes(q));
   $('rows').innerHTML=items.map(x=>{
-    const tcp=x.kind==='tcp', addr=esc(x.address),name=esc(x.name);
-    const cells=routes?[
-      `<div class="cell">${tcp||!x.enabled?`<span class="addr">${addr}</span>`:`<a class="addr" target="_blank" rel="noopener noreferrer" href="${addr}">${addr}</a>`}<button class="copy" data-action="copy" title="复制地址" aria-label="复制地址">${icon('copy')}</button></div>`,
-      tcp?badge('TCP','tcp'):badge('HTTP','http'),
-      !x.enabled?badge('已关闭','off'):x.kind==='http-auth'?badge(icon('lock')+'需登录','good'):badge('公开','good'),
-      esc(x.peer),duration(x.uptime),action('toggle',x.enabled?'关闭入口':'开启入口')+action('disconnect','断开',true)
-    ]:[
+    const name=esc(x.name);
+    const cells=[
       `<div class="cell"><span class="avatar">${name[0].toUpperCase()}</span>${name}</div>`,
       name==='admin'?'管理员':'普通用户',x.enabled?badge('已启用','good'):badge('已停用'),x.sessions,
       name==='admin'?action('change','修改密码'):action('reset','重置密码')+action('enable',x.enabled?'停用':'启用')+action('delete','删除',true)
     ];
-    return `<tr data-id="${esc(x.id||x.name)}">${cells.map((c,i)=>`<td data-title="${columns[i]}">${i===cells.length-1?`<div class="controls">${c}</div>`:c}</td>`).join('')}</tr>`;
+    return `<tr data-id="${name}">${cells.map((c,i)=>`<td data-title="${columns[i]}">${i===cells.length-1?`<div class="controls">${c}</div>`:c}</td>`).join('')}</tr>`;
   }).join('');
-  $('count').textContent='共 '+items.length+(routes?' 条隧道':' 个账号');
+  $('count').textContent='共 '+items.length+' 个账号';
   $('empty').hidden=!!items.length;
   if(!items.length){
-    const searching=q||filter;
-    $('empty').innerHTML=`<span class="tile">${icon(searching?'search':'routes')}</span><h2>${searching?'没有匹配的结果':'暂无在线隧道'}</h2><p>${searching?'请调整搜索条件或筛选项。':'客户端连接成功后，隧道将自动出现在这里。'}</p>`;
+    $('empty').innerHTML=`<span class="tile">${icon('search')}</span><h2>没有匹配的账号</h2><p>请调整搜索条件或筛选项。</p>`;
   }
 }
 async function refresh(){
@@ -136,11 +116,7 @@ function edit(cmd,item){
     change:['修改密码',field('当前密码','current','current-password')+password,'保存并重新登录'],
     reset:['重置密码',`<p>将注销 ${name} 的所有会话。</p>`+password,'重置密码'],
     delete:['删除账号',`<p>确定删除账号 ${name} 并注销全部会话？此操作无法撤销。</p>`,'删除',true],
-    enable:item?.enabled?['停用账号',`<p>停用 ${name} 后将注销所有会话，该账号将无法登录。</p>`,'停用',true]:['启用账号',`<p>允许 ${name} 登录并访问受保护的隧道？</p>`,'启用'],
-    toggle:item?.enabled
-      ?['关闭公网入口',`<p>${esc(item?.address)}</p><p>将中断现有连接并阻止新访问。客户端保持在线，地址保留。</p>`,'关闭入口',true]
-      :['开启公网入口',`<p>${esc(item?.address)}</p><p>${item?.kind==='http-auth'?'访客登录网关后即可访问。':item?.kind==='tcp'?'任何人都可以连接此 TCP 端口，登录验证由本地服务负责。':'任何人都可以访问此服务。'}</p>`,'开启入口'],
-    disconnect:['断开隧道',`<p>${esc(item?.address)}</p><p>将中断此隧道上的连接并释放公网地址。</p>`,'断开',true],
+    enable:item?.enabled?['停用账号',`<p>停用 ${name} 后将注销所有会话，该账号将无法登录。</p>`,'停用',true]:['启用账号',`<p>允许 ${name} 登录并访问受保护的应用？</p>`,'启用'],
   };
   const [title,html,save,danger]=options[cmd];
   pending={cmd,item};
@@ -162,9 +138,7 @@ $('edit').onsubmit=async e=>{
   try{
     if(values.password!==values.confirm) throw new Error('两次输入的密码不一致');
     delete values.confirm;
-    if(cmd==='disconnect') await api('disconnect',{id:item.id});
-    else if(cmd==='toggle') await api('tunnels/enabled',{id:item.id,enabled:!item.enabled});
-    else await api('accounts',{action:cmd,name:item?.name,enabled:cmd==='enable'?!item.enabled:undefined,...values});
+    await api('accounts',{action:cmd,name:item?.name,enabled:cmd==='enable'?!item.enabled:undefined,...values});
     dialog.close();
     if(cmd==='change') return location.replace('/');
     notify('操作成功');
@@ -187,19 +161,16 @@ document.addEventListener('click',async e=>{
   const btn=e.target.closest('button'),menu=$('userMenu');
   if(!menu.contains(e.target)||btn) menu.open=false;
   if(!btn) return;
-  const {action:cmd,index,tab}=btn.dataset;
+  const {action:cmd,index}=btn.dataset;
   if(index!==undefined){filter=+index;render();return;}
-  if(tab){location.hash=tab;return;}
   if(!cmd) return;
   const id=btn.closest('tr')?.dataset.id;
-  const item=id && (routeTab()?state.routes.find(x=>x.id===id):state.accounts.find(x=>x.name===id));
+  const item=id && state.accounts.find(x=>x.name===id);
   try {
     if(cmd==='logout'){await api('logout',{});location.replace('/');}
-    else if(cmd==='copy'){await navigator.clipboard.writeText(item.address);notify('地址已复制');}
     else edit(cmd,item);
   } catch(e){notify(e.message);}
 });
-window.onhashchange=()=>{filter=0;$('search').value='';render();};
 $('search').oninput=render;
 $('refresh').onclick=refresh;
 setInterval(()=>{if(state?.user&&!document.hidden&&!dialog.open) refresh();},10000);

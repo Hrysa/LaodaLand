@@ -22,7 +22,7 @@
 </script>
 <nav class="app-nav" aria-label="中枢导航"><span class="brand"><img src={brand} width="24" height="24" alt="" />中枢</span>{#each pages as page}<a href="?view={page.id}" aria-current={view === page.id ? 'page' : undefined} onclick={event => navigate(event,page.id)}>{page.label}</a>{/each}</nav>
 <div class="app-panels">
-  {#if visited.includes('chat')}<div hidden={view !== 'chat'}><Chat /></div>{/if}
+  {#if visited.includes('chat')}<div hidden={view !== 'chat'}><Chat visible={view === 'chat'} /></div>{/if}
   {#if visited.includes('home')}<div hidden={view !== 'home'}><Home /></div>{/if}
   {#if visited.includes('proxy')}<div hidden={view !== 'proxy'}><Proxy /></div>{/if}
   {#if visited.includes('settings')}<div hidden={view !== 'settings'}><Settings /></div>{/if}

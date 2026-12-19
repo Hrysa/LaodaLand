@@ -1,4 +1,6 @@
 <script>
+  import WorkspaceAgents from './WorkspaceAgents.svelte';
+  import GatewayServer from './GatewayServer.svelte';
   import { onMount } from 'svelte';
   import { request } from '../../api/request.js';
   import { appearance } from '../../lib/appearance.svelte.js';
@@ -53,7 +55,6 @@
       next.proxy.options.codex_bin = next.proxy.options.codex_bin.trim();
       next.proxy.options.profile = String(next.proxy.options.profile || '').trim() || null;
       next.proxy.options.timeout_seconds = Number(next.proxy.options.timeout_seconds);
-      next.harness.provider = String(next.harness.provider || '').trim() || null;
       next.harness.model = String(next.harness.model || '').trim() || null;
       next.harness.max_steps = Number(next.harness.max_steps);
       const data = await request('/api/settings', next);
@@ -64,13 +65,12 @@
     finally { saving = false; }
   }
 </script>
-<svelte:head><title>中枢 · 模块设置 Svelte 迁移预览</title></svelte:head>
-<main>
-  <p class="eyebrow">模块管理</p><h1>模块设置</h1><p class="muted">设置保存在本机，重启后恢复已启用的模块。<a href="/proxy.html">返回模型代理</a></p>
+<svelte:head><title>中枢 · 设置</title></svelte:head>
+<main aria-label="设置">
   {#if loading}<p role="status">正在读取设置…</p>{/if}
   <Feedback message={error} kind="error" />
   {#if draft}
-    <p class="muted">所有设置与对话统一保存在：{state.paths?.data || '本机'}</p>
+    <GatewayServer />
     <form onsubmit={save}>
       <SelectField id="settings-theme" label="外观" bind:value={theme} disabled={themeSaving || saving} onchange={changeTheme} options={[{value:'system',label:'跟随系统'},{value:'light',label:'浅色'},{value:'dark',label:'深色'}]} />
       <section><h2>模型代理</h2><label class="check"><input type="checkbox" bind:checked={draft.proxy.enabled} /> 启用模型代理</label>
@@ -78,24 +78,20 @@
         <p class="muted">默认读取本机 Codex 的文件登录与提供商配置，ChatGPT 登录过期时调用 Codex 续期。仅存在系统钥匙串中的凭据，需要先在本机执行文件登录。HTTP 跨设备访问请配合可信网络或加密隧道。</p>
       </section>
       <section><h2>Harness</h2><label class="check"><input type="checkbox" bind:checked={draft.harness.enabled} /> 启用对话服务</label>
-        <div class="grid"><SelectField id="set-source" label="模型来源" bind:value={draft.harness.source} options={[{value:'proxy',label:'使用 Hub 模型代理'},{value:'file',label:'使用 models.json'}]} /><TextField id="set-model" label="默认模型（可选）" bind:value={draft.harness.model} placeholder="默认使用目录第一项" />
-          {#if draft.harness.source === 'file'}<TextField id="model-config-path" label="模型配置文件" value={state.paths?.models || ''} readonly /><TextField id="set-provider" label="Provider（多提供商时填写）" bind:value={draft.harness.provider} />{/if}
+        <div class="grid"><TextField id="set-model" label="默认模型（可选）" bind:value={draft.harness.model} placeholder="默认使用目录第一项" />
           <TextField id="set-steps" label="每条消息最多请求模型次数" type="number" min="1" max="1024" bind:value={draft.harness.max_steps} required /></div>
-        <label class="check"><input type="checkbox" bind:checked={draft.harness.tools} /> 启用本机文件、Shell 与后台进程工具</label><p class="tool-notice">开启工具后，模型可直接修改文件并以当前用户身份执行命令；仅 Harness 可用，相对路径从工作区或默认文件目录开始，绝对路径可访问其他位置。停止生成不会撤销已经完成的操作。</p>
+        <p class="tool-notice">对话统一使用模型代理。Harness 始终可使用本机文件、Shell 与后台进程工具，以当前用户身份执行；普通 Chat 不使用这些工具。相对路径从工作区或默认文件目录开始，绝对路径可访问其他位置。停止生成不会撤销已经完成的操作。</p>
       </section>
       <section><h2>家庭模块</h2><p class="muted">家庭任务：{({off:'任务未启用',local:'本地规则',demo:'模拟家庭',responses:'Responses 模型'})[state.home?.mode] || state.home?.mode || '未知'} · 米家{state.home?.miot ? '已配置' : '未配置'}</p><p class="muted">使用 LAODA_AGENT=local、demo 或 responses 选择家庭任务模式，使用 MIOT_PROFILE 配置米家接入，修改后重启中枢。</p></section>
       <div class="save-row"><Feedback message={message} /><Button type="submit" busy={saving} disabled={themeSaving}>保存并应用</Button></div><p class="muted">有正在生成的回复或后台程序时，请先停止后再修改。配置失败会恢复之前的模块设置。</p>
     </form>
+    <WorkspaceAgents />
   {/if}
 </main>
 <style>
   main { max-width:1120px; margin:auto; padding:24px; }
-  .eyebrow { margin:0; font-size:var(--ul-caption); color:var(--ul-text-secondary); }
-  h1 { margin:4px 0; font-size:var(--ul-page-title); }
   h2 { margin:0 0 16px; font-size:var(--ul-section-title); }
-  .muted { margin:8px 0; color:var(--ul-text-secondary); font-size:var(--ul-caption); }
-  a { color:var(--ul-link); }
-  a:focus-visible { outline:2px solid var(--ul-link); outline-offset:2px; }
+  .muted { overflow-wrap:anywhere; margin:8px 0; color:var(--ul-text-secondary); font-size:var(--ul-caption); }
   form { margin-top:24px; }
   section { margin-top:24px; }
   .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }

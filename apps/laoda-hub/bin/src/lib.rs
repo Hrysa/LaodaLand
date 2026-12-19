@@ -2,7 +2,6 @@ pub mod admin;
 pub mod agent;
 pub mod discovery;
 pub mod home;
-pub mod migration;
 pub mod runs;
 pub mod xiaomi;
 

@@ -31,6 +31,13 @@ impl Visit for Record {
             self.0["message"] = json!(format!("{value:?}"));
         }
     }
+    fn record_str(&mut self, field: &Field, value: &str) {
+        if self.0["module"] == "laoda_gateway_server::status"
+            && matches!(field.name(), "component" | "stage")
+        {
+            self.0[field.name()] = json!(value);
+        }
+    }
     fn record_u64(&mut self, field: &Field, value: u64) {
         if matches!(field.name(), "session" | "workspace_id" | "status" | "code") {
             self.0[field.name()] = json!(value);
@@ -58,8 +65,10 @@ impl Log {
 impl<S: Subscriber> Layer<S> for Log {
     fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
         let meta = event.metadata();
-        if !meta.target().starts_with("laoda_hub")
-            || (*meta.level() > Level::WARN && meta.target() != "laoda_hub::diagnostics")
+        let gateway_status = meta.target() == "laoda_gateway_server::status";
+        if !gateway_status
+            && (!meta.target().starts_with("laoda_hub")
+                || (*meta.level() > Level::WARN && meta.target() != "laoda_hub::diagnostics"))
         {
             return;
         }
@@ -77,6 +86,26 @@ impl<S: Subscriber> Layer<S> for Log {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn records_gateway_progress_and_error_without_auxiliary_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let subscriber = tracing_subscriber::registry().with(Log(Mutex::new(dir.path().into())));
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(target: "laoda_gateway_server::status", component = "expose", stage = "connected", secret = "never-log-this", "Expose connected");
+            tracing::warn!(target: "laoda_gateway_server::status", component = "certificate", stage = "retry", "Certificate retry");
+        });
+        let log = fs::read_to_string(dir.path().join("hub.jsonl")).unwrap();
+        assert!(!log.contains("never-log-this"));
+        let events: Vec<Value> = log
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(events[0]["component"], "expose");
+        assert_eq!(events[0]["stage"], "connected");
+        assert_eq!(events[1]["level"], "WARN");
+        assert_eq!(events[1]["stage"], "retry");
+    }
+
     #[test]
     fn records_only_safe_fields_and_rotates() {
         let dir = tempfile::tempdir().unwrap();

@@ -32,10 +32,49 @@ $('#addSpace').onclick=()=>editSpace(null)
 $('#cancelSpace').onclick=()=>spaceDialog.close()
 $('#spaceForm').onsubmit=e=>{
  e.preventDefault()
- const path=$('#spaceRoot').value.trim()
+ const path=$('#spaceRoot').value
  if(editing&&path!==displayPath(editing)&&!confirm('该工作区的所有对话都将改用新目录，确定继续？'))return
  request('workspace',{key:editing?.id,root:path,name:$('#spaceName').value.trim()})
 }
+const explorer=$('#spaceExplorer'), locationLabel=$('#spaceLocation'), directories=$('#spaceDirectories')
+const browseStatus=$('#spaceBrowseStatus'), browseError=$('#spaceBrowseError'), retry=$('#spaceRetry')
+const homeButton=$('#spaceHome'), parentButton=$('#spaceParent'), chooseButton=$('#chooseSpace')
+let browseSerial=0, browsePath=null, listing=null
+async function browse(path, focus=false){
+ const serial=++browseSerial
+ browsePath=path;listing=null
+ locationLabel.textContent=path??'服务器主目录'
+ directories.replaceChildren();directories.hidden=true;retry.hidden=true
+ homeButton.disabled=parentButton.disabled=chooseButton.disabled=true
+ browseError.textContent='';browseStatus.textContent='正在读取目录…'
+ try{
+  const response=await fetch('/api/explorer',{method:'POST',headers:{'Content-Type':'application/json','x-laoda-console':'1'},body:JSON.stringify({path}),signal:AbortSignal.timeout(45000)})
+  const result=await response.json().catch(()=>({}))
+  if(!response.ok)throw Error(result.error||`请求失败 (${response.status})`)
+  if(serial!==browseSerial||!explorer.open)return
+  listing=result;locationLabel.textContent=result.path
+  parentButton.disabled=!result.parent;chooseButton.disabled=false
+  for(const directory of result.directories){
+   const li=document.createElement('li'), button=document.createElement('button')
+   button.type='button';button.textContent=directory.name;button.onclick=()=>browse(directory.path,true)
+   li.append(button);directories.append(li)
+  }
+  directories.hidden=!result.directories.length
+  browseStatus.textContent=result.directories.length?'':'此目录没有可显示的子目录。'
+ }catch(error){
+  if(serial!==browseSerial||!explorer.open)return
+  browseStatus.textContent='';browseError.textContent=error.message;retry.hidden=false
+ }finally{
+  if(serial===browseSerial&&explorer.open){homeButton.disabled=false;if(focus)locationLabel.focus()}
+ }
+}
+$('#browseSpace').onclick=()=>{explorer.showModal();browse($('#spaceRoot').value||null)}
+$('#cancelBrowse').onclick=()=>explorer.close()
+explorer.onclose=()=>{$('#browseSpace').focus()}
+homeButton.onclick=()=>browse(null,true)
+parentButton.onclick=()=>browse(listing.parent,true)
+retry.onclick=()=>browse(browsePath,true)
+chooseButton.onclick=()=>{if(listing){$('#spaceRoot').value=listing.path;explorer.close()}}
 $('#removeSpace').onclick=()=>{
  if(confirm('移除工作区？项目文件不会删除。原对话将保留，可从工作区「＋」恢复。'))request('workspace',{key:editing.id,remove:true})
 }

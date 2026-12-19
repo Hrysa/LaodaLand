@@ -105,26 +105,23 @@ function fields(settings) {
   $('set-proxy-enabled').checked = p.enabled; $('set-proxy-bind').value = p.bind; $('set-proxy-key').value = p.key;
   $('set-codex-home').value = p.options.codex_home; $('set-profile').value = p.options.profile || '';
   $('set-codex-bin').value = p.options.codex_bin; $('set-timeout').value = p.options.timeout_seconds;
-  $('set-harness-enabled').checked = h.enabled; $('set-source').value = h.source;
-$('set-provider').value = h.provider || ''; $('set-model').value = h.model || '';
-$('set-tools').checked = h.tools; $('set-steps').value = h.max_steps;
-  sourceFields();
+  $('set-harness-enabled').checked = h.enabled;
+  $('set-model').value = h.model || '';
+  $('set-steps').value = h.max_steps;
 }
 function readSettings() {
   return {
     theme: state?.settings.theme || 'system',
     proxy: { enabled: $('set-proxy-enabled').checked, bind: $('set-proxy-bind').value.trim(), key: $('set-proxy-key').value,
       options: { codex_home: $('set-codex-home').value.trim(), profile: $('set-profile').value.trim() || null, codex_bin: $('set-codex-bin').value.trim(), timeout_seconds: Number($('set-timeout').value) } },
-    harness: { enabled: $('set-harness-enabled').checked, source: $('set-source').value, provider: $('set-provider').value.trim() || null, model: $('set-model').value.trim() || null, tools: $('set-tools').checked, max_steps: Number($('set-steps').value) },
+    harness: { enabled: $('set-harness-enabled').checked, model: $('set-model').value.trim() || null, max_steps: Number($('set-steps').value) },
   };
 }
-function sourceFields() { document.querySelectorAll('[data-file-setting]').forEach(node => { node.hidden = $('set-source').value !== 'file'; }); }
-$('set-source').onchange = sourceFields;
 function renderState(data, populate = false) {
   state = { ...state, ...data };
   if (populate) fields(state.settings);
   setTheme(state.settings.theme || 'system');
-  if (state.paths) { $('model-config-path').value = state.paths.models; $('storage-location').textContent = '所有设置与对话统一保存在：'+state.paths.data; }
+  if (state.paths) { $('storage-location').textContent = '所有设置与对话统一保存在：'+state.paths.data; }
   $('proxy-status').textContent = state.proxy.running ? '✓ 代理已启用' : '代理未运行';
   $('proxy-toggle').disabled = false; $('proxy-toggle').textContent = state.proxy.running ? '停用代理' : '启用代理';
   $('proxy-error').textContent = state.proxy.error || '';

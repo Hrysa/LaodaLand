@@ -115,6 +115,8 @@ fn assert_default_tools(request: &Value, web: bool) {
         assert!(request.get(key).is_none(), "{key} should be omitted");
     }
     let specs = request["tools"].as_array().unwrap();
+    let (search, specs) = specs.split_last().unwrap();
+    assert_eq!(search, &json!({"type":"web_search"}));
     for tool in specs {
         assert!(
             tool["parameters"]["properties"].is_object(),
@@ -124,7 +126,7 @@ fn assert_default_tools(request: &Value, web: bool) {
     }
     let specs = if web {
         assert_eq!(
-            specs[6..]
+            specs[7..]
                 .iter()
                 .map(|s| s["name"].as_str().unwrap())
                 .collect::<Vec<_>>(),
@@ -135,10 +137,10 @@ fn assert_default_tools(request: &Value, web: bool) {
                 "process_stop"
             ]
         );
-        assert_eq!(specs[7]["parameters"]["properties"], json!({}));
-        &specs[..6]
+        assert_eq!(specs[8]["parameters"]["properties"], json!({}));
+        &specs[..7]
     } else {
-        specs.as_slice()
+        specs
     };
     assert_eq!(
         specs
@@ -148,6 +150,7 @@ fn assert_default_tools(request: &Value, web: bool) {
         [
             "list_directory",
             "read_file",
+            "view_image",
             "search_files",
             "write_file",
             "apply_patch",
@@ -445,4 +448,72 @@ async fn overflow_retries_request_not_tool_execution() {
     assert_eq!(reqs.len(), 4);
     assert_eq!(reqs[3]["input"][2]["call_id"], "one");
     assert_eq!(reqs[3]["input"][3]["call_id"], "one");
+}
+
+#[test]
+fn image_is_native_and_transient_and_citations_are_distinct() {
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+    let cite = json!({"type":"url_citation","url":"https://example.org/source"});
+    let (out, req) = run_with(
+        vec![
+            vec![completed(json!([call(
+                "a",
+                "view_image",
+                r#"{"path":"test.png"}"#
+            )]))],
+            vec![completed(json!([call(
+                "b",
+                "view_image",
+                r#"{"path":"bad.png"}"#
+            )]))],
+            vec![completed(
+                json!([{"type":"web_search_call","status":"completed"},{"type":"message","content":[{"type":"output_text","text":"OK","annotations":[cite,cite,{"type":"url_citation","url":"javascript:bad"}]}]}]),
+            )],
+        ],
+        |_, dir, _| {
+            use base64::Engine;
+            let files = dir.join("files");
+            std::fs::create_dir_all(&files).unwrap();
+            std::fs::write(
+                files.join("test.png"),
+                base64::engine::general_purpose::STANDARD
+                    .decode(png)
+                    .unwrap(),
+            )
+            .unwrap();
+            std::fs::write(files.join("bad.png"), "not an image").unwrap();
+        },
+    );
+    assert!(out.status.success(), "{out:?}");
+    let image = &req[1]["input"][2]["output"][0];
+    assert_eq!(image["type"], "input_image");
+    assert_eq!(image["image_url"], format!("data:image/png;base64,{png}"));
+    assert!(!req[2].to_string().contains(png));
+    assert!(
+        req[2]["input"][4]["output"]
+            .as_str()
+            .unwrap()
+            .contains("expected PNG")
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text.matches("https://example.org/source").count(), 1);
+    assert!(!text.contains("javascript:"));
+}
+
+#[test]
+fn unsupported_search_retries_without_disabling_local_tools() {
+    let (out, req) = run_with(
+        vec![
+            vec![json!({"type":"error","message":"web_search not supported"})],
+            answer(),
+        ],
+        |_, _, _| {},
+    );
+    assert!(out.status.success(), "{out:?}");
+    let mut tools = req[0]["tools"].clone();
+    assert_eq!(
+        tools.as_array_mut().unwrap().pop(),
+        Some(json!({"type":"web_search"}))
+    );
+    assert_eq!(tools, req[1]["tools"]);
 }

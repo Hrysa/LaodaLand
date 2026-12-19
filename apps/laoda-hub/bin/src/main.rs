@@ -5,21 +5,8 @@ mod diagnostics;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut arguments = env::args_os().skip(1);
-    if let Some(argument) = arguments.next() {
-        if argument == "--migrate-from" {
-            let source = arguments
-                .next()
-                .ok_or("用法：laoda-hub --migrate-from <旧数据目录>")?;
-            if arguments.next().is_some() {
-                return Err("迁移命令参数过多".into());
-            }
-            let target = laoda_paths::data_dir()?;
-            let count = laoda_hub::migration::migrate(std::path::Path::new(&source), &target)?;
-            println!("数据已迁移到 {}，保留 {count} 个对话。", target.display());
-            return Ok(());
-        }
-        return Err("支持无参数启动，或 --migrate-from <旧数据目录>".into());
+    if env::args_os().nth(1).is_some() {
+        return Err("中枢不接受启动参数".into());
     }
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     diagnostics::init(laoda_paths::data_dir()?.join("logs"));
@@ -29,21 +16,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
-    let address: SocketAddr = env::var("LAODA_BIND")
-        .unwrap_or_else(|_| "0.0.0.0:8787".into())
-        .parse()?;
-    let listener = TcpListener::bind(address).await?;
-
+    let store = laoda_hub::admin::ConfigStore::open(&laoda_paths::data_dir()?)?;
     let mode = env::var("LAODA_AGENT").ok().filter(|v| v != "off");
     let miot = if mode.as_deref() == Some("demo") {
         None
     } else {
         laoda_hub::xiaomi::from_env().await?
     };
-    let data = mode
+    if mode.is_none() && env::var_os("LAODA_BIND").is_none() {
+        let _admin = laoda_hub::admin::start(None, "off", miot, store).await?;
+        shutdown().await;
+        return Ok(());
+    }
+    let address: SocketAddr = env::var("LAODA_BIND")
+        .unwrap_or_else(|_| "0.0.0.0:8787".into())
+        .parse()?;
+    let listener = TcpListener::bind(address).await?;
+    let data = match mode
         .as_deref()
         .map(laoda_hub::runs::AgentData::open)
-        .transpose()?;
+        .transpose()
+    {
+        Ok(data) => data,
+        Err(error) => {
+            tracing::error!(%error, "家庭任务存储不可用，已停止家庭任务入口；请在本机检查数据或恢复备份");
+            drop(listener);
+            let _admin = laoda_hub::admin::start(None, "off", miot, store).await?;
+            shutdown().await;
+            return Ok(());
+        }
+    };
     let advertisement = match laoda_hub::discovery::Advertisement::start(
         listener.local_addr()?,
         data.as_ref()
@@ -80,8 +82,10 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
             format!("https://{host}:{}", bind.port())
         };
         let (router, tls, service) =
-            laoda_hub::runs::Service::configure(&mode, data, miot, &address, router).await?;
-        laoda_hub::admin::start(Some(service), &mode, miot_for_admin.clone()).await?;
+            laoda_hub::runs::Service::configure(&mode, data, miot, &address, router, store.clone())
+                .await?;
+        let _admin =
+            laoda_hub::admin::start(Some(service), &mode, miot_for_admin.clone(), store).await?;
         tracing::info!(address = %bind, %mode, "牢大中枢已启动 · HTTPS");
         let handle = axum_server::Handle::new();
         let stopper = handle.clone();
@@ -94,7 +98,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
             .serve(router.into_make_service())
             .await?;
     } else {
-        laoda_hub::admin::start(None, "off", miot_for_admin).await?;
+        let _admin = laoda_hub::admin::start(None, "off", miot_for_admin, store).await?;
         tracing::info!(address = %listener.local_addr()?, "牢大中枢已启动 · HTTP");
         axum::serve(listener, router)
             .with_graceful_shutdown(shutdown())

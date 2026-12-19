@@ -3,9 +3,7 @@ members = [
     "apps/laoda-hub/bin",
     "apps/laoda-hub/harness",
     "apps/laoda-hub/proxy",
-    "apps/laoda-gateway/client",
     "apps/laoda-gateway/server",
-    "apps/laoda-gateway/protocol",
     "packages/laoda-harness",
     "packages/laoda-miot",
     "packages/laoda-paths",
@@ -23,8 +21,6 @@ laoda-paths = { path = "packages/laoda-paths" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 rusqlite = { version = "0.44", features = ["bundled", "fallible_uint", "backup"] }
-laoda-gateway-protocol = { path = "apps/laoda-gateway/protocol" }
-quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
 serde = { version = "1", features = ["derive"] }

@@ -41,8 +41,8 @@ impl Pairing {
         db: Database,
         dir: &Path,
         addr: &str,
+        (cert, key): (Vec<u8>, Vec<u8>),
     ) -> Result<(Self, RustlsConfig), Box<dyn std::error::Error>> {
-        let (cert, key) = db.identity()?;
         let fingerprint = STANDARD.encode(Sha256::digest(&cert));
         let tls = RustlsConfig::from_der(vec![cert], key).await?;
         let code = random().map_err(|_| "无法生成配对码")?;

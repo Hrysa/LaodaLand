@@ -1,4 +1,4 @@
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::{BodyExt, Limited};
 use hyper::{
     HeaderMap, Method, Request, Response, StatusCode as Status,
     body::{Bytes, Incoming},
@@ -29,7 +29,7 @@ fn reply(status: Status, mime: &str, body: impl Into<Bytes>) -> Reply {
         .header("referrer-policy","no-referrer")
         .header("x-content-type-options","nosniff")
         .header("content-security-policy","default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'")
-        .body(Full::new(body.into()).map_err(|never|match never{}).boxed_unsync()).unwrap()
+        .body(Body::from(body.into())).unwrap()
 }
 
 fn json_reply(status: Status, value: Value) -> Reply {
@@ -134,7 +134,7 @@ pub fn guard(
         let Some((grant, path)) = auth.accept(host, code, nonce) else {
             return Err(Box::new(problem(
                 Status::UNAUTHORIZED,
-                "授权已失效，请重新打开隧道网址",
+                "授权已失效，请重新打开应用网址",
             )));
         };
         let mut response = redirect(format!("{origin}{path}"));
@@ -183,22 +183,74 @@ struct Login {
     name: String,
     password: String,
 }
-#[derive(Deserialize)]
-struct SetEnabled {
-    id: String,
-    enabled: bool,
-}
-#[derive(Deserialize)]
-struct Disconnect {
-    id: String,
+pub async fn dashboard(req: Request<Incoming>, peer: IpAddr, state: &State) -> Reply {
+    let sid = cookie(req.headers(), SID).to_owned();
+    if let Some(auth) = &state.auth {
+        auth.restore(&sid);
+    }
+    handle(req, peer, state, sid, &state.dashboard).await
 }
 
-pub async fn dashboard(req: Request<Incoming>, peer: IpAddr, state: &State) -> Reply {
+pub fn hub_access(req: &mut Request<Incoming>, state: &State) -> Option<auth::Access> {
+    let access = state
+        .auth
+        .as_ref()?
+        .primary_access(cookie(req.headers(), SID));
+    strip_cookies(req.headers_mut());
+    access
+}
+
+pub fn authorize(state: &State, flow: &str, sid: &str) -> Reply {
+    match state
+        .auth
+        .as_ref()
+        .and_then(|auth| auth.authorize(flow, sid))
+    {
+        Some((host, code)) => redirect(format!("{}{CALLBACK}?code={code}", state.origin(&host))),
+        None => redirect("/?expired".into()),
+    }
+}
+
+pub async fn management(
+    mut req: Request<Incoming>,
+    peer: IpAddr,
+    state: &State,
+    sid: String,
+    origin: &str,
+) -> Reply {
+    let path = match req.uri().path().strip_prefix("/api/gateway-admin/") {
+        Some("login") => "/api/login",
+        Some("state") => "/api/state",
+        Some("accounts") => "/api/accounts",
+        Some("logout") => "/api/logout",
+        _ => return problem(Status::NOT_FOUND, "地址不存在"),
+    };
+    if req.method() == Method::POST
+        && req
+            .headers()
+            .get("x-laoda-console")
+            .is_none_or(|v| v != "1")
+    {
+        return problem(Status::FORBIDDEN, "请求无效");
+    }
+    *req.uri_mut() = hyper::Uri::from_static(path);
+    let mut reply = handle(req, peer, state, sid, origin).await;
+    if path == "/api/logout" && reply.status().is_success() {
+        set_cookie(&mut reply, GRANT, "", 0);
+    }
+    reply
+}
+async fn handle(
+    req: Request<Incoming>,
+    peer: IpAddr,
+    state: &State,
+    sid: String,
+    origin: &str,
+) -> Reply {
     let Some(auth) = &state.auth else {
         return problem(Status::NOT_FOUND, "管理面板未启用");
     };
     let path = req.uri().path().to_owned();
-    let sid = cookie(req.headers(), SID).to_owned();
     let user = auth.user(&sid);
     if req.method() == Method::GET {
         return match path.as_str() {
@@ -206,10 +258,7 @@ pub async fn dashboard(req: Request<Incoming>, peer: IpAddr, state: &State) -> R
                 if user.is_some()
                     && let Some(flow) = req.uri().query().and_then(|q| q.strip_prefix("flow="))
                 {
-                    if let Some((host, code)) = auth.authorize(flow, &sid) {
-                        return redirect(format!("{}{CALLBACK}?code={code}", state.origin(&host)));
-                    }
-                    return redirect("/?expired".into());
+                    return authorize(state, flow, &sid);
                 }
                 reply(
                     Status::OK,
@@ -217,8 +266,16 @@ pub async fn dashboard(req: Request<Incoming>, peer: IpAddr, state: &State) -> R
                     include_str!("../ui/index.html"),
                 )
             }
-            "/favicon.ico" | "/brand.png" => reply(Status::OK, "image/png", include_bytes!("../ui/brand.png").as_slice()),
-            "/universal.css" => reply(Status::OK, "text/css; charset=utf-8", include_str!("../../../../docs/design/universal-language-v2-ios/universal.css")),
+            "/favicon.ico" | "/brand.png" => reply(
+                Status::OK,
+                "image/png",
+                include_bytes!("../ui/brand.png").as_slice(),
+            ),
+            "/universal.css" => reply(
+                Status::OK,
+                "text/css; charset=utf-8",
+                include_str!("../../../../docs/design/universal-language-v2-ios/universal.css"),
+            ),
             "/app.js" => reply(
                 Status::OK,
                 "text/javascript; charset=utf-8",
@@ -233,16 +290,12 @@ pub async fn dashboard(req: Request<Incoming>, peer: IpAddr, state: &State) -> R
                 if user.as_deref() != Some(ADMIN) {
                     return json_reply(Status::OK, json!({"user":user,"admin":false}));
                 }
-                let routes:Vec<_>=state.routes().into_iter().map(|r|json!({
-                    "id":r.id,"address":r.address,"kind":r.kind,"enabled":r.active.is_some(),
-                    "peer":r.connection.remote_address().ip(),"uptime":r.since.elapsed().as_secs()
-                })).collect();
                 let Ok(accounts) = auth.accounts() else {
                     return problem(Status::INTERNAL_SERVER_ERROR, "账号读取失败");
                 };
                 json_reply(
                     Status::OK,
-                    json!({"user":user,"admin":true,"routes":routes,"accounts":accounts}),
+                    json!({"user":user,"admin":true,"accounts":accounts}),
                 )
             }
             _ => problem(Status::NOT_FOUND, "地址不存在"),
@@ -254,7 +307,7 @@ pub async fn dashboard(req: Request<Incoming>, peer: IpAddr, state: &State) -> R
     if !req
         .headers()
         .get(ORIGIN)
-        .is_some_and(|v| v.as_bytes() == state.dashboard.as_bytes())
+        .is_some_and(|v| v.as_bytes() == origin.as_bytes())
         || req
             .headers()
             .get(CONTENT_TYPE)
@@ -282,7 +335,9 @@ pub async fn dashboard(req: Request<Incoming>, peer: IpAddr, state: &State) -> R
             };
             match auth.login(peer, name, password).await {
                 Ok(new_id) => {
-                    auth.logout(&sid);
+                    if auth.logout(&sid).is_err() {
+                        return problem(Status::INTERNAL_SERVER_ERROR, "注销失败");
+                    }
                     let mut response = ok();
                     set_cookie(&mut response, SID, &new_id, MAX_AGE);
                     response
@@ -291,7 +346,9 @@ pub async fn dashboard(req: Request<Incoming>, peer: IpAddr, state: &State) -> R
             }
         }
         "/api/logout" => {
-            auth.logout(&sid);
+            if auth.logout(&sid).is_err() {
+                return problem(Status::INTERNAL_SERVER_ERROR, "注销失败");
+            }
             let mut response = ok();
             set_cookie(&mut response, SID, "", 0);
             response
@@ -307,34 +364,6 @@ pub async fn dashboard(req: Request<Incoming>, peer: IpAddr, state: &State) -> R
             match auth.update(&sid, peer, action).await {
                 Ok(()) => ok(),
                 Err(e) => problem(Status::BAD_REQUEST, e),
-            }
-        }
-        "/api/tunnels/enabled" => {
-            if user.as_deref() != Some(ADMIN) {
-                return problem(Status::FORBIDDEN, "需要管理员权限");
-            }
-            let Ok(SetEnabled { id, enabled }) = serde_json::from_slice(&body) else {
-                return invalid();
-            };
-            match state.set_enabled(&id, enabled).await {
-                Ok(()) => ok(),
-                Err(crate::gateway::ToggleError::Gone) => problem(Status::NOT_FOUND, "隧道已断开"),
-                Err(crate::gateway::ToggleError::PortBusy) => {
-                    problem(Status::CONFLICT, "原端口暂时无法监听，隧道仍处于关闭状态")
-                }
-            }
-        }
-        "/api/disconnect" => {
-            if user.as_deref() != Some(ADMIN) {
-                return problem(Status::FORBIDDEN, "需要管理员权限");
-            }
-            let Ok(Disconnect { id }) = serde_json::from_slice(&body) else {
-                return invalid();
-            };
-            if state.disconnect(&id) {
-                ok()
-            } else {
-                problem(Status::NOT_FOUND, "隧道已关闭")
             }
         }
         _ => problem(Status::NOT_FOUND, "地址不存在"),

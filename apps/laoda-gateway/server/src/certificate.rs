@@ -1,8 +1,8 @@
 use std::{fmt, sync::Arc};
 
+use crate::provider;
 use anyhow::{Context, Result, ensure};
-use arc_swap::ArcSwap;
-use laoda_gateway_protocol::provider;
+use arc_swap::ArcSwapOption;
 use rustls::{
     pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
     server::{ClientHello, ResolvesServerCert},
@@ -10,17 +10,45 @@ use rustls::{
 };
 use x509_parser::prelude::{GeneralName, parse_x509_certificate};
 
-/// Both rustls configurations consult the same key when starting a handshake.
+/// The HTTPS listener consults the current key when starting a handshake.
 /// Already established sessions never need to be replaced.
-pub struct Certificates(ArcSwap<CertifiedKey>);
+pub struct Certificates {
+    active: ArcSwapOption<CertifiedKey>,
+    local: Option<(Arc<CertifiedKey>, Option<String>)>,
+}
 
 impl Certificates {
     pub fn new(key: CertifiedKey) -> Arc<Self> {
-        Arc::new(Self(ArcSwap::from_pointee(key)))
+        Arc::new(Self {
+            active: ArcSwapOption::from_pointee(key),
+            local: None,
+        })
+    }
+
+    pub fn with_local(key: CertifiedKey, local_host: Option<String>) -> Arc<Self> {
+        let key = Arc::new(key);
+        Arc::new(Self {
+            active: ArcSwapOption::empty(),
+            local: Some((key, local_host)),
+        })
     }
 
     pub fn replace(&self, key: CertifiedKey) {
-        self.0.store(Arc::new(key));
+        self.active.store(Some(Arc::new(key)));
+    }
+
+    fn for_name(&self, name: Option<&str>) -> Option<Arc<CertifiedKey>> {
+        if let Some((key, host)) = &self.local
+            && name.is_none_or(|name| {
+                name.eq_ignore_ascii_case("localhost")
+                    || host
+                        .as_deref()
+                        .is_some_and(|host| name.eq_ignore_ascii_case(host))
+            })
+        {
+            return Some(key.clone());
+        }
+        self.active.load_full()
     }
 }
 
@@ -31,8 +59,8 @@ impl fmt::Debug for Certificates {
 }
 
 impl ResolvesServerCert for Certificates {
-    fn resolve(&self, _: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
-        Some(self.0.load_full())
+    fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+        self.for_name(hello.server_name())
     }
 }
 
@@ -65,4 +93,40 @@ pub fn renewal_time(key: &CertifiedKey, domain: &str, now: i64) -> Result<i64> {
     );
     let lifetime = end - start;
     Ok(end - lifetime / if lifetime < 10 * 86400 { 2 } else { 3 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_key(name: &str) -> CertifiedKey {
+        let generated = rcgen::generate_simple_self_signed(vec![name.to_owned()]).unwrap();
+        parse(
+            generated.cert.pem().as_bytes(),
+            generated.signing_key.serialize_pem().as_bytes(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn local_certificate_is_available_before_and_after_public_issuance() {
+        let local = test_key("desk.local");
+        let local_chain = local.cert.clone();
+        let certs = Certificates::with_local(local, Some("desk.local".into()));
+        let assert_local = || {
+            for host in [None, Some("localhost"), Some("DESK.local")] {
+                assert_eq!(certs.for_name(host).unwrap().cert, local_chain);
+            }
+        };
+        assert_local();
+        assert!(certs.for_name(Some("hub.example.test")).is_none());
+        let public = test_key("*.example.test");
+        let public_chain = public.cert.clone();
+        certs.replace(public);
+        assert_eq!(
+            certs.for_name(Some("hub.example.test")).unwrap().cert,
+            public_chain
+        );
+        assert_local();
+    }
 }

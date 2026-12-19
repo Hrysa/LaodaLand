@@ -20,6 +20,7 @@ const FAILED: &str = "账号操作失败";
 type Result<T> = std::result::Result<T, &'static str>;
 
 pub struct Auth {
+    initial_password: Option<std::path::PathBuf>,
     store: Mutex<Store>,
     workers: Arc<Semaphore>,
     dummy: String,
@@ -42,19 +43,20 @@ struct Session {
 /// drops its only sender, waking any in-flight proxy tasks.
 #[derive(Clone)]
 pub struct Access {
+    pub user: String,
+    pub parent: String,
     revoked: watch::Receiver<()>,
     expires: Instant,
 }
 impl Access {
-    pub async fn run(access: Option<Self>, work: impl Future<Output = ()>) {
-        if let Some(mut access) = access {
-            tokio::select! {
-                _=access.revoked.changed()=>{},
-                _=tokio::time::sleep_until(access.expires.into())=>{},
-                _=work=>{},
-            }
-        } else {
-            work.await
+    pub async fn ended(mut self) {
+        tokio::select! { _=self.revoked.changed()=>{}, _=tokio::time::sleep_until(self.expires.into())=>{} }
+    }
+    pub async fn run(self, work: impl Future<Output = ()>) {
+        tokio::select! {
+            biased;
+            _ = self.ended() => {},
+            _ = work => {},
         }
     }
 }
@@ -89,6 +91,11 @@ pub enum Action {
     Change { current: String, password: String },
 }
 
+fn session_digest(sid: &str) -> Vec<u8> {
+    ring::digest::digest(&ring::digest::SHA256, sid.as_bytes())
+        .as_ref()
+        .to_vec()
+}
 fn token() -> String {
     format!(
         "{:032x}{:032x}",
@@ -168,6 +175,11 @@ impl Store {
 }
 
 impl Auth {
+    pub(crate) fn with_initial_password(mut self, path: Option<std::path::PathBuf>) -> Self {
+        self.initial_password = path;
+        self
+    }
+
     pub fn open(path: &Path, bootstrap: Option<String>) -> anyhow::Result<Option<Self>> {
         if !path.try_exists()? && bootstrap.is_none() {
             return Ok(None);
@@ -183,7 +195,11 @@ impl Auth {
             name TEXT PRIMARY KEY NOT NULL,
             hash TEXT NOT NULL,
             enabled INTEGER NOT NULL DEFAULT 1
-        )",
+        );
+        CREATE TABLE IF NOT EXISTS logins(digest BLOB PRIMARY KEY, user TEXT NOT NULL, expires INTEGER NOT NULL);
+        CREATE TRIGGER IF NOT EXISTS revoke_changed AFTER UPDATE ON accounts BEGIN DELETE FROM logins WHERE user=OLD.name; END;
+        CREATE TRIGGER IF NOT EXISTS revoke_deleted AFTER DELETE ON accounts BEGIN DELETE FROM logins WHERE user=OLD.name; END;
+        DELETE FROM logins WHERE expires<=unixepoch();",
         )?;
         if !db.query_row(
             "SELECT EXISTS(SELECT 1 FROM accounts WHERE name='admin')",
@@ -204,6 +220,7 @@ impl Auth {
         // Use the same amount of password hashing work for unknown and disabled accounts.
         let dummy = hash(&token())?;
         Ok(Some(Self {
+            initial_password: None,
             dummy,
             workers: Arc::new(Semaphore::new(4)),
             store: Mutex::new(Store {
@@ -245,6 +262,14 @@ impl Auth {
         }
         store.attempts.remove(&ip);
         let sid = token();
+        store
+            .db
+            .execute("DELETE FROM logins WHERE expires<=unixepoch()", [])
+            .map_err(|_| FAILED)?;
+        let added=store.db.execute("INSERT INTO logins SELECT ?1,?2,unixepoch()+?3 WHERE (SELECT count(*) FROM logins) < ?4",params![session_digest(&sid),name,MAX_AGE,LIMIT]).map_err(|_|FAILED)?;
+        if added == 0 {
+            return Err(BUSY);
+        }
         store.sessions.insert(
             sid.clone(),
             Session {
@@ -256,10 +281,38 @@ impl Auth {
         Ok(sid)
     }
 
-    pub fn logout(&self, sid: &str) {
+    // A restart forgets per-host grants. Only the dashboard can redeem its
+    // original host-only cookie, and must issue a fresh grant for each host.
+    pub fn restore(&self, sid: &str) {
+        if sid.len() != 64 || !sid.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return;
+        }
         let mut store = self.store.lock().unwrap();
+        if store.sessions.contains_key(sid) {
+            return;
+        }
+        let Ok((user,ttl))=store.db.query_row("SELECT user, expires-unixepoch() FROM logins JOIN accounts ON name=user WHERE digest=?1 AND enabled=1 AND expires>unixepoch()",[session_digest(sid)],|r|Ok((r.get::<_,String>(0)?,r.get::<_,u64>(1)?))) else{return;};
+        store.prune();
+        if ttl <= MAX_AGE && store.sessions.len() < LIMIT {
+            store.sessions.insert(
+                sid.into(),
+                Session {
+                    user,
+                    lifetime: watch::channel(()).0,
+                    expires: Instant::now() + Duration::from_secs(ttl),
+                },
+            );
+        }
+    }
+    pub fn logout(&self, sid: &str) -> Result<()> {
+        let mut store = self.store.lock().unwrap();
+        store
+            .db
+            .execute("DELETE FROM logins WHERE digest=?1", [session_digest(sid)])
+            .map_err(|_| FAILED)?;
         store.sessions.remove(sid);
         store.prune();
+        Ok(())
     }
 
     pub fn user(&self, sid: &str) -> Option<String> {
@@ -269,18 +322,14 @@ impl Auth {
     pub fn accounts(&self) -> Result<Vec<Account>> {
         let mut store = self.store.lock().unwrap();
         store.prune();
-        let mut counts = HashMap::new();
-        for s in store.sessions.values() {
-            *counts.entry(s.user.as_str()).or_insert(0) += 1;
-        }
         let mut query = store
             .db
-            .prepare("SELECT name,enabled FROM accounts ORDER BY name='admin' DESC, name")
+            .prepare("SELECT name,enabled,(SELECT count(*) FROM logins WHERE user=name AND expires>unixepoch()) FROM accounts ORDER BY name='admin' DESC, name")
             .map_err(|_| FAILED)?;
         let rows = query
             .query_map([], |row| {
                 let name: String = row.get(0)?;
-                let sessions = counts.get(name.as_str()).copied().unwrap_or(0);
+                let sessions = row.get(2)?;
                 Ok(Account {
                     name,
                     enabled: row.get(1)?,
@@ -372,6 +421,14 @@ impl Auth {
         if changed == 0 {
             return Err("账号已存在或已被删除");
         }
+        if name == "admin"
+            && matches!(action, Action::Change { .. } | Action::Reset { .. })
+            && let Some(path) = &self.initial_password
+            && let Err(error) = std::fs::remove_file(path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(%error, path=%path.display(), "初始密码文件未能删除，请在本机清理");
+        }
         store.sessions.retain(|_, s| s.user != name);
         store.prune();
         Ok(())
@@ -435,6 +492,20 @@ impl Auth {
         Some((key, item.path))
     }
 
+    pub fn primary_access(&self, sid: &str) -> Option<Access> {
+        self.restore(sid);
+        let store = self.store.lock().unwrap();
+        let session = store
+            .sessions
+            .get(sid)
+            .filter(|s| s.expires > Instant::now())?;
+        Some(Access {
+            user: session.user.clone(),
+            parent: sid.into(),
+            revoked: session.lifetime.subscribe(),
+            expires: session.expires,
+        })
+    }
     pub fn access(&self, host: &str, key: &str) -> Option<Access> {
         let store = self.store.lock().unwrap();
         let grant = store.grants.get(key).filter(|g| g.host == host)?;
@@ -443,13 +514,10 @@ impl Auth {
             .get(&grant.parent)
             .filter(|s| s.expires > Instant::now())?;
         Some(Access {
+            user: session.user.clone(),
+            parent: grant.parent.clone(),
             revoked: session.lifetime.subscribe(),
             expires: session.expires,
         })
-    }
-    pub fn forget_host(&self, host: &str) {
-        let mut store = self.store.lock().unwrap();
-        store.grants.retain(|_, g| g.host != host);
-        store.flows.retain(|_, f| f.host != host);
     }
 }

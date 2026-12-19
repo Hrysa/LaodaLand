@@ -1,3 +1,5 @@
+mod agents;
+pub use agents::{Agents, Device};
 mod sessions;
 mod workspaces;
 #[derive(Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -8,7 +10,10 @@ enum Kind {
     Harness,
 }
 
-use crate::{Conversation, OpenAI, ToolRegistry};
+use crate::{
+    Conversation, OpenAI, ToolRegistry,
+    agent::{Job, Outcome},
+};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -21,6 +26,7 @@ use tokio::sync::watch;
 type Shared = Arc<Mutex<Chat>>;
 
 pub struct Service {
+    pub agents: Arc<Agents>,
     processes: Arc<crate::tools::Processes>,
     registry: Arc<ToolRegistry>,
     client: OpenAI,
@@ -34,6 +40,8 @@ struct Chat {
     #[serde(default)]
     kind: Kind,
     workspace_id: Option<u64>,
+    #[serde(default)]
+    agent_device: Option<String>,
     id: u64,
     model: String,
     #[serde(default)]
@@ -302,6 +310,8 @@ impl Service {
                             id,
                             kind: kind.unwrap_or_default(),
                             workspace_id,
+                            agent_device: workspace_id
+                                .and_then(|id| self.workspace_record(id)?.device),
                             model: self.client.model().to_owned(),
                             title: text.chars().take(36).collect(),
                             ..Chat::default()
@@ -314,7 +324,7 @@ impl Service {
                     .map_or(0, |c| c.lock().unwrap().order)
                     .checked_add(1)
                     .ok_or("会话排序编号已耗尽")?;
-                let (history, client) = {
+                let (history, client, remote, run) = {
                     let mut c = chat.lock().unwrap();
                     if c.running.is_some() {
                         return Err("当前对话正在生成回复");
@@ -325,7 +335,13 @@ impl Service {
                     {
                         return Err("不能更改对话类型或工作区");
                     }
-                    self.workspace(&c)?;
+                    let remote = c.agent_device.clone();
+                    if remote.is_some() && manual {
+                        return Err("远程工作区暂不支持手动压缩");
+                    }
+                    if remote.is_none() {
+                        self.workspace(&c)?;
+                    }
                     let requested_level = level.or_else(|| c.level.clone());
                     let requested_priority = priority.unwrap_or(c.priority);
                     let client = self
@@ -334,6 +350,29 @@ impl Service {
                         .ok_or("模型未配置或不支持文本输入")?
                         .with_generation(requested_level.as_deref(), requested_priority)
                         .ok_or("该模型不支持此推理深度")?;
+                    let run = next_id();
+                    if let Some(device) = remote.as_deref() {
+                        let workspace = c
+                            .workspace_id
+                            .and_then(|id| self.workspace_record(id))
+                            .filter(|w| !w.removed && w.device.as_deref() == Some(device))
+                            .ok_or("远程工作区已移除或设备绑定已变更")?;
+                        self.agents.enqueue(
+                            device,
+                            Job {
+                                run,
+                                root: workspace.root.to_str().ok_or("工作区路径无效")?.to_owned(),
+                                prompt: text.clone(),
+                                history: agent_history(&c.history),
+                                model: client.model().to_owned(),
+                                effort: client.effort.clone(),
+                                reasoning: client.reasoning,
+                                priority: client.priority,
+                                window: client.context_windows().get(client.model()).copied(),
+                                steps: client.max_steps,
+                            },
+                        )?;
+                    }
                     let previous = std::mem::replace(&mut c.model, client.model().to_owned());
                     let old_level = std::mem::replace(&mut c.level, requested_level);
                     let old_priority = std::mem::replace(&mut c.priority, requested_priority);
@@ -343,6 +382,9 @@ impl Service {
                     let old_order = std::mem::replace(&mut c.order, order);
                     let old_requests = std::mem::take(&mut c.requests);
                     if let Err(error) = self.store.save(&mut c) {
+                        if remote.is_some() {
+                            self.agents.abandon(run);
+                        }
                         c.model = previous;
                         c.level = old_level;
                         c.priority = old_priority;
@@ -354,20 +396,31 @@ impl Service {
                         return Err(Self::storage_error(error));
                     }
                     c.compacting = manual;
-                    c.running = Some((next_id(), tx));
-                    (std::mem::take(&mut c.history), client)
+                    c.running = Some((run, tx));
+                    (std::mem::take(&mut c.history), client, remote, run)
                 };
                 chats.retain(|item| !Arc::ptr_eq(item, &chat));
                 chats.insert(0, chat.clone());
-                tokio::spawn(turn(
-                    client,
-                    self.clone(),
-                    chat.clone(),
-                    history,
-                    text,
-                    rx,
-                    String::new(),
-                ));
+                if remote.is_some() {
+                    tokio::spawn(remote_turn(
+                        self.clone(),
+                        chat.clone(),
+                        run,
+                        history,
+                        text,
+                        rx,
+                    ));
+                } else {
+                    tokio::spawn(turn(
+                        client,
+                        self.clone(),
+                        chat.clone(),
+                        history,
+                        text,
+                        rx,
+                        String::new(),
+                    ));
+                }
                 Some(chat)
             }
             Action::Stop { id, run } => {
@@ -399,18 +452,20 @@ impl Service {
             .map(|chat| {
                 let c = chat.lock().unwrap();
                 unsaved |= c.unsaved;
-                json!({"id":c.id,"kind":c.kind,"workspace_id":c.workspace_id,"title":c.title,"busy":c.running.is_some()})
+                json!({"id":c.id,"kind":c.kind,"workspace_id":c.workspace_id,"device":c.agent_device,"title":c.title,"busy":c.running.is_some()})
             })
             .collect();
         let current = selected.map(|chat| {
             let c = chat.lock().unwrap();
             let offset=c.messages.len().saturating_sub(50);
-            json!({"id":c.id,"kind":c.kind,"workspace_id":c.workspace_id,"title":c.title,"model":c.model,"level":c.level,"priority":c.priority,"messages":&c.messages[offset..],"offset":offset,"before":c.base,"compacting":c.compacting,"estimate":c.estimated,"preview":c.preview,
+            json!({"id":c.id,"kind":c.kind,"workspace_id":c.workspace_id,"device":c.agent_device,"title":c.title,"model":c.model,"level":c.level,"priority":c.priority,"messages":&c.messages[offset..],"offset":offset,"before":c.base,"compacting":c.compacting,"estimate":c.estimated,"preview":c.preview,
                 "context_tokens":c.last_usage.as_ref().filter(|(model,_)| model == &c.model).map(|(_,tokens)| *tokens),"requests":c.requests,"max_steps":self.client.max_steps(),
                 "run":c.running.as_ref().map(|r| r.0)})
         });
+        let devices = self.agents.device_list();
+        let workspaces = self.workspace_list(&devices);
         Ok(
-            json!({"edited":edited,"workspaces":self.workspace_list(),"files":!self.registry.definitions().is_empty(),
+            json!({"edited":edited,"devices":devices,"workspaces":workspaces,"files":!self.registry.definitions().is_empty(),
                 "processes":self.processes.list(),"shell":self.registry.shell().map(crate::Shell::name),
                 "unsaved":unsaved,"model":self.client.model(),"models":self.client.models(),"levels":self.client.levels(),"context_windows":self.client.context_windows(),"provider":self.client.provider(),"chats":list,"current":current}),
         )
@@ -590,6 +645,84 @@ async fn turn(
     }
 }
 
+pub(crate) fn agent_instructions(context: &str) -> String {
+    turn_instructions(Kind::Harness, context)
+}
+
+fn agent_history(history: &Conversation) -> Vec<Value> {
+    let mut bytes = 0;
+    let mut recent = Vec::new();
+    for item in history.transcript.iter().rev() {
+        bytes += item.to_string().len();
+        if bytes > 512 * 1024 {
+            break;
+        }
+        recent.push(item.clone());
+    }
+    recent.reverse();
+    if recent
+        .first()
+        .is_some_and(|item| item["role"] == "assistant")
+    {
+        recent.remove(0);
+    }
+    recent
+}
+
+async fn remote_turn(
+    app: Arc<Service>,
+    chat: Shared,
+    run: u64,
+    mut history: Conversation,
+    prompt: String,
+    mut stop: watch::Receiver<()>,
+) {
+    let mut reported = 0;
+    let mut stopping = false;
+    loop {
+        if let Some(snapshot) = app.agents.progress(run, stopping) {
+            let mut c = chat.lock().unwrap();
+            c.requests = snapshot.step;
+            c.preview = snapshot.preview;
+            for tool in snapshot.tools.iter().skip(reported) {
+                c.messages.push(
+                    json!({"role":"tool","name":tool.name,"path":tool.path,"error":tool.error}),
+                );
+            }
+            let recorded_tools = snapshot.tools.len() > reported;
+            reported = reported.max(snapshot.tools.len());
+            if let Some(outcome) = snapshot.outcome {
+                let result = match outcome {
+                    Outcome::Answer(text) => {
+                        history
+                            .transcript
+                            .push(json!({"role":"user","content":prompt}));
+                        history
+                            .transcript
+                            .push(json!({"role":"assistant","content":text}));
+                        json!({"role":"assistant","text":text,"model":c.model})
+                    }
+                    Outcome::Failed(text) => json!({"role":"error","text":text}),
+                    Outcome::Stopped => json!({"role":"notice","text":"终端已停止生成"}),
+                };
+                c.messages.push(result);
+                c.running = None;
+                c.preview.clear();
+                c.history = history;
+                app.checkpoint(&mut c);
+                return;
+            }
+            if recorded_tools {
+                app.checkpoint(&mut c);
+            }
+        }
+        tokio::select! {
+            _ = stop.changed(), if !stopping => stopping = true,
+            _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => {}
+        }
+    }
+}
+
 impl Service {
     pub fn open(
         client: OpenAI,
@@ -597,8 +730,25 @@ impl Service {
         base_dir: std::path::PathBuf,
         sessions_path: Option<std::path::PathBuf>,
     ) -> Result<Arc<Self>> {
+        Self::open_with_agents(
+            client,
+            registry,
+            base_dir,
+            sessions_path,
+            Arc::new(Agents::default()),
+        )
+    }
+
+    pub fn open_with_agents(
+        client: OpenAI,
+        registry: ToolRegistry,
+        base_dir: std::path::PathBuf,
+        sessions_path: Option<std::path::PathBuf>,
+        agents: Arc<Agents>,
+    ) -> Result<Arc<Self>> {
         let (store, chats) = sessions::Store::open(sessions_path, &client)?;
         let app = Arc::new(Self {
+            agents,
             processes: Arc::new(crate::tools::Processes::new(
                 base_dir.clone(),
                 store.directory.join("executions"),
@@ -619,6 +769,13 @@ impl Service {
             let Some(text) = c.resume.take() else {
                 continue;
             };
+            if c.agent_device.is_some() {
+                c.messages.push(
+                    json!({"role":"error","text":"中枢重启，终端任务结果未知；中枢不会自动重发。"}),
+                );
+                self.checkpoint(&mut c);
+                continue;
+            }
             let Some(client) = self
                 .client
                 .for_model(&c.model)
@@ -668,9 +825,12 @@ impl Service {
         }
     }
 
-    pub fn dispatch(self: &Arc<Self>, action: Value) -> Result<Value, String> {
-        let action =
+    pub async fn dispatch(self: &Arc<Self>, action: Value) -> Result<Value, String> {
+        let mut action =
             serde_json::from_value(action).map_err(|_| "无效的 Harness 请求".to_owned())?;
+        if let Action::Workspace { edit, .. } = &mut action {
+            self.validate_workspace(edit).await.map_err(str::to_owned)?;
+        }
         self.handle(action).map_err(str::to_owned)
     }
 

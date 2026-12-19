@@ -16,7 +16,7 @@
 │   │   ├── Resources/
 │   │   └── Core/                # 可单独测试的 Swift 网络模块
 │   ├── laoda-hub/                # 牢大中枢：bin 统一 UI，proxy / harness 功能模块
-│   └── laoda-gateway/            # 独立反向隧道：client / server / protocol
+│   └── laoda-gateway/            # HTTPS 反向代理与可选公网 Expose
 ├── packages/laoda-harness/      # 家庭设备任务审批与执行核心
 ├── packages/contracts/          # HTTP API 契约
 ├── packages/laoda-miot/         # 独立 Rust 米家云端客户端
@@ -62,7 +62,7 @@ PowerShell 中可先设置 `$env:LAODA_AGENT = 'demo'` 再运行 `node make.mjs 
 cargo run --locked -p laoda-hub
 ```
 
-打开 [统一管理页](http://127.0.0.1:8790/)，在“模块设置”启用 Rust 模型代理与新版 Harness，再使用“对话”“模型代理”和“家庭”页面。新版 UI 位于 `apps/laoda-hub/frontend/`，由 Cargo 自动构建并内嵌到二进制；原版位于 `apps/laoda-hub/bin/ui/`，可通过 `/legacy.html` 访问，所有配置、对话和运行数据统一保存在 `~/.laoda/`，运行不依赖 Python 或 Node.js；Codex 文件登录续期需要本机 Codex CLI。详见[中枢运行说明](apps/laoda-hub/README.md)。Gateway 已迁入 `apps/laoda-gateway` 并接入根 workspace，保持独立部署。
+打开 [统一管理页](https://localhost/)，在“模块设置”启用 Rust 模型代理与新版 Harness，再使用“对话”“模型代理”和“家庭”页面。新版 UI 位于 `apps/laoda-hub/frontend/`，由 Cargo 自动构建并内嵌到二进制；原版位于 `apps/laoda-hub/bin/ui/`，可通过 `/legacy.html` 访问，所有配置、对话和运行数据统一保存在 `~/.laoda/`，运行不依赖 Python 或 Node.js；Codex 文件登录续期需要本机 Codex CLI。详见[中枢运行说明](apps/laoda-hub/README.md)。网关默认内嵌于中枢，也可独立部署；外部应用无需安装客户端。
 
 若只需兼容旧版送达回执，可运行以下命令。
 

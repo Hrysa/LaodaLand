@@ -82,6 +82,12 @@ impl ToolRegistry {
                 Ok(json!({"content":text}))
             },
         )?;
+        let images = ws.clone();
+        self.register(
+            "view_image",
+            "Inspect a local PNG, JPEG or WebP image or screenshot (up to 8 MiB). Uses lossless compression when smaller. Only inspect images relevant to the user request.",
+            move |a: Location| read_image(&images.resolve(&a.path)?),
+        )?;
         let search = ws.clone();
         self.register(
             "search_files",
@@ -110,6 +116,106 @@ impl ToolRegistry {
             },
         )
     }
+}
+
+fn read_image(path: &Path) -> Result<Value> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    const LIMIT: u64 = 8 * 1024 * 1024;
+    let meta = fs::metadata(path)?;
+    ensure!(meta.is_file(), "expected a regular image file");
+    ensure!(meta.len() <= LIMIT, "image exceeds 8 MiB");
+    let mut data = Vec::new();
+    File::open(path)?.take(LIMIT + 1).read_to_end(&mut data)?;
+    ensure!(data.len() as u64 <= LIMIT, "image exceeds 8 MiB");
+    let mime = if data.starts_with(b"\x89PNG\r\n\x1a\n") && data.get(12..16) == Some(b"IHDR") {
+        "image/png"
+    } else if data.starts_with(&[0xff, 0xd8, 0xff]) {
+        "image/jpeg"
+    } else if data.starts_with(b"RIFF") && data.get(8..15) == Some(b"WEBPVP8") {
+        "image/webp"
+    } else {
+        anyhow::bail!("expected PNG, JPEG or WebP")
+    };
+    let original_bytes = data.len();
+    let mime = if let Some(smaller) = lossless_webp(&data) {
+        data = smaller;
+        "image/webp"
+    } else {
+        mime
+    };
+    Ok(
+        json!({"original_bytes":original_bytes,"bytes":data.len(),"image_url":format!("data:{mime};base64,{}", STANDARD.encode(data))}),
+    )
+}
+
+// Never trade fidelity for bandwidth. Keep the source for animation, color
+// profiles, orientation metadata, high bit depth, or expensive decodes.
+fn lossless_webp(data: &[u8]) -> Option<Vec<u8>> {
+    use image::{
+        DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, codecs::webp::WebPEncoder,
+    };
+    if data.windows(4).any(|tag| {
+        matches!(
+            tag,
+            b"acTL" | b"ANIM" | b"gAMA" | b"cHRM" | b"cICP" | b"iCCP" | b"eXIf"
+        )
+    }) {
+        return None;
+    }
+    let mut reader = ImageReader::new(std::io::Cursor::new(data))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = Limits::default();
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    limits.max_image_width = Some(16383);
+    limits.max_image_height = Some(16383);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder().ok()?;
+    let (w, h) = decoder.dimensions();
+    let color = decoder.color_type();
+    if u64::from(w) * u64::from(h) > 12_000_000
+        || color.bits_per_pixel() > u16::from(color.channel_count()) * 8
+        || decoder.icc_profile().ok()?.is_some()
+        || decoder.exif_metadata().ok()?.is_some()
+    {
+        return None;
+    }
+    let pixels = DynamicImage::from_decoder(decoder).ok()?.into_rgba8();
+    let mut encoded = Vec::new();
+    WebPEncoder::new_lossless(&mut encoded)
+        .encode(&pixels, w, h, image::ExtendedColorType::Rgba8)
+        .ok()?;
+    if encoded.len() >= data.len() {
+        return None;
+    }
+    let check = image::load_from_memory_with_format(&encoded, ImageFormat::WebP)
+        .ok()?
+        .into_rgba8();
+    (check == pixels).then_some(encoded)
+}
+
+#[test]
+fn compress_before_base64_without_changing_pixels_or_source() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use image::{ImageFormat, Rgba, RgbaImage};
+    let img = RgbaImage::from_fn(320, 180, |x, y| Rgba([x as u8, y as u8, 50, 128]));
+    let mut file = NamedTempFile::new().unwrap();
+    img.write_to(&mut file, ImageFormat::Png).unwrap();
+    let source = fs::read(file.path()).unwrap();
+    let result = read_image(file.path()).unwrap();
+    let output = STANDARD
+        .decode(
+            result["image_url"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("data:image/webp;base64,")
+                .unwrap(),
+        )
+        .unwrap();
+    assert!(output.len() < source.len());
+    assert_eq!(image::load_from_memory(&output).unwrap().into_rgba8(), img);
+    assert_eq!(fs::read(file.path()).unwrap(), source);
+    assert!(lossless_webp(&output).is_none());
 }
 
 fn is_link(meta: &Metadata) -> bool {

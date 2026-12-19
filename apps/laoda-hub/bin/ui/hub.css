@@ -94,6 +94,22 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}button,inp
 #spaceForm{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
 #spaceForm input{width:100%;min-width:0}
 #spaceForm .ul-muted{font-size:var(--ul-caption);line-height:1.5}
+.spacePathField,.explorerControls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#spaceForm .spacePathField input{flex:1 1 12rem}
+#harness-view #spaceExplorer{width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:16px;border:0;border-radius:var(--ul-radius-overlay);background:var(--ul-raised);color:var(--ul-text);box-shadow:var(--ul-float-shadow);overflow:auto}
+#spaceExplorer::backdrop{background:var(--ul-scrim)}
+#spaceExplorer > :not([hidden]):not(:empty){margin-bottom:8px}
+#spaceLocation,#spaceDirectories button{overflow-wrap:anywhere;white-space:pre-wrap}
+#spaceDirectories{list-style:none;padding:4px;max-height:36dvh;overflow:auto}
+#harness-view :is(#spaceExplorer,#spaceForm .spacePathField) .ul-button{border-radius:var(--ul-radius-capsule);min-height:var(--ul-control-height);padding:6px 12px}
+#harness-view :is(#spaceExplorer,#spaceForm .spacePathField) .ul-button.secondary{background:var(--ul-inset)}
+#harness-view #spaceExplorer .ul-button.text{color:var(--ul-link)}
+#harness-view #spaceExplorer .ul-button.primary{background:var(--ul-action);color:var(--ul-on-action)}
+#harness-view #spaceExplorer .ul-button:disabled{background:var(--ul-disabled);color:var(--ul-on-disabled)}
+#harness-view #spaceExplorer [hidden]{display:none}
+#harness-view #spaceDirectories button{display:block;width:100%;min-height:var(--ul-row-height);padding:6px 12px;border-radius:var(--ul-radius-selection);text-align:start}
+#harness-view #spaceDirectories button:hover{background:var(--ul-selection)}
+@media(max-width:767px),(pointer:coarse){#harness-view :is(#spaceExplorer,#spaceForm .spacePathField) .ul-button{min-height:44px}}
 .spaceActions{justify-content:flex-end;gap:8px;flex-wrap:wrap}
 #spaceForm #saveSpace{background:var(--ul-action);color:var(--ul-on-action);padding-inline:16px}
 #spaceForm #removeSpace,#spaceError{margin-right:auto;color:var(--ul-danger)}

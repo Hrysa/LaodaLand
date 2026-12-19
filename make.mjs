@@ -26,7 +26,6 @@ function run(program, argv, cwd = root, env = process.env) {
 function hub() {
   const env = { ...process.env };
   env.MIOT_PROFILE ||= 'xiaomi_home';
-  env.LAODA_BIND ||= '0.0.0.0:8787';
   run('cargo', ['run', '--locked', '-p', 'laoda-hub'], root, env);
 }
 
@@ -69,8 +68,15 @@ function tvTest() {
 const tasks = {
   hub,
   'hub-release': () => run('cargo', ['build', '--release', '-p', 'laoda-hub']),
-  'gateway-release': () => run('cargo', ['build', '--release', '--locked', '-p', 'laoda-gateway-server', '-p', 'laoda-gateway-client']),
-  'hub-supervisor': () => run(process.execPath, [supervisor, 'serve-signals']),
+  'gateway-release': () => run('cargo', ['build', '--release', '--locked', '-p', 'laoda-gateway-server']),
+  'hub-supervisor': () => {
+    // Keep the shell's foreground PID alive through Supervisor shutdown on Ctrl+C.
+    if (!dryRun && !windows && names.length === 1 && process.execve) {
+      process.chdir(root);
+      process.execve(process.execPath, [process.execPath, supervisor, 'serve-signals'], process.env);
+    }
+    run(process.execPath, [supervisor, 'serve-signals']);
+  },
   'hub-status': () => run(process.execPath, [supervisor, 'status']),
   'hub-update': () => run(process.execPath, [supervisor, 'update']),
   'hub-restart': () => run(process.execPath, [supervisor, 'restart']),

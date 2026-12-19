@@ -37,9 +37,7 @@ impl Database {
         db.execute_batch("PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL;
             PRAGMA synchronous=FULL;
             CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, owner TEXT NOT NULL, rev INTEGER NOT NULL, data BLOB NOT NULL, updated INTEGER NOT NULL);
-            CREATE TABLE IF NOT EXISTS preferences(name TEXT PRIMARY KEY, value TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS phones(owner TEXT PRIMARY KEY);
-            CREATE TABLE IF NOT EXISTS identity(id INTEGER PRIMARY KEY, cert BLOB NOT NULL, key BLOB NOT NULL);")?;
+            CREATE TABLE IF NOT EXISTS phones(owner TEXT PRIMARY KEY);")?;
         let tx = db.transaction()?;
         // Never restart an interrupted model request or repeat an ambiguous device write.
         {
@@ -61,23 +59,6 @@ impl Database {
         Ok(Self(Arc::new(Mutex::new(db))))
     }
 
-    pub fn identity(&self) -> Result<(Vec<u8>, Vec<u8>), Box<dyn std::error::Error>> {
-        let db = self.0.lock().map_err(|_| Error::Storage)?;
-        if let Some(pair) = db
-            .query_row("SELECT cert,key FROM identity WHERE id=1", [], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
-            .optional()?
-        {
-            return Ok(pair);
-        }
-        let generated = rcgen::generate_simple_self_signed(vec!["laoda-hub.local".into()])?;
-        let cert = generated.cert.der().to_vec();
-        let key = generated.signing_key.serialize_der();
-        db.execute("INSERT INTO identity VALUES(1,?,?)", params![cert, key])?;
-        Ok((cert, key))
-    }
-
     async fn query<T: Send + 'static>(
         &self,
         f: impl FnOnce(&Connection) -> rusqlite::Result<T> + Send + 'static,
@@ -89,29 +70,6 @@ impl Database {
         })
         .await
         .map_err(|_| Error::Storage)?
-    }
-
-    pub async fn selected_model(&self) -> Result<Option<String>, Error> {
-        self.query(|db| {
-            db.query_row(
-                "SELECT value FROM preferences WHERE name='model'",
-                [],
-                |r| r.get(0),
-            )
-            .optional()
-        })
-        .await
-    }
-
-    pub async fn select_model(&self, model: String) -> Result<(), Error> {
-        self.query(move |db| {
-            db.execute(
-                "INSERT OR REPLACE INTO preferences VALUES('model', ?)",
-                [model],
-            )?;
-            Ok(())
-        })
-        .await
     }
 
     pub async fn enroll(&self, owner: String) -> Result<(), Error> {

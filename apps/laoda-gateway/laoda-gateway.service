@@ -1,5 +1,5 @@
 [Unit]
-Description=Laoda Gateway tunnel server
+Description=Laoda Gateway HTTPS reverse proxy
 Wants=network-online.target
 After=network-online.target
 
@@ -9,12 +9,11 @@ StateDirectory=laoda-gateway
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/laoda-gateway
 UMask=0077
-Environment="LAODA_GATEWAY_TOKEN=replace-with-shared-token"
 Environment="CF_ZONE_ID=replace-with-cloudflare-zone-id"
 Environment="CF_DNS_API_TOKEN=replace-with-cloudflare-dns-api-token"
 # Uncomment for the first start to initialize the admin account, then remove.
 # Environment="LAODA_GATEWAY_ADMIN_PASSWORD=replace-with-admin-password"
-ExecStart=/usr/local/bin/laoda-gateway-server --domain tunnel.example.com --acme-email admin@example.com --agree-tos --acme-dir /var/lib/laoda-gateway --accounts /var/lib/laoda-gateway/accounts.db --tcp-ports 20000-29999
+ExecStart=/usr/local/bin/laoda-gateway-server --domain apps.example.com --acme-email admin@example.com --agree-tos --acme-dir /var/lib/laoda-gateway --accounts /var/lib/laoda-gateway/accounts.db --proxy nas=192.168.1.20:8080
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true

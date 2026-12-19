@@ -3,7 +3,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import * as fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,9 +17,7 @@ const current = join(bin, executable);
 const previous = current + '.prev';
 const next = current + '.next';
 const target = join(root, 'target');
-const admin = new URL(`http://${env.LAODA_ADMIN_BIND ?? `127.0.0.1:${env.LAODA_ADMIN_PORT ?? 8790}`}/`);
-if (admin.hostname === '0.0.0.0') admin.hostname = '127.0.0.1';
-if (admin.hostname === '[::]') admin.hostname = '[::1]';
+const ready = join(dir, 'ready');
 const signals = { update: 'SIGUSR2', restart: 'SIGHUP', rollback: 'SIGURG' };
 // Only one Windows supervisor may own the binaries in a data directory.
 const socketPath = '\\\\.\\pipe\\laoda-hub-' + createHash('sha256').update(dir.toLowerCase()).digest('hex');
@@ -112,19 +109,11 @@ async function terminate(child) {
   await child.done;
   clearTimeout(timer);
 }
-async function requireFreePort() {
-  const probe = net.createServer();
-  await new Promise((ok, fail) => {
-    probe.once('error', fail);
-    probe.listen(Number(admin.port || 80), admin.hostname.replace(/[\[\]]/g, ''), () => probe.close(ok));
-  });
-}
 async function serve() {
   if (!windows) {
     process.umask(0o077);
     if (instances().some(pid => pid !== process.pid)) throw Error('本工作区已有 Supervisor');
   }
-  await requireFreePort(); // Never take over an independently started hub.
   fs.mkdirSync(bin, {recursive:true});
   if (fs.existsSync(current + '.old')) throw Error('上次切换中断，请先人工检查 bin 下的 .old 文件');
   let hub, cargo, busy = false, closing = false;
@@ -149,7 +138,7 @@ async function serve() {
     await terminate(old);
   }
   async function start() {
-    await requireFreePort();
+    const marker = env.LAODA_SUPERVISOR_READY = randomUUID();
     checkOpen();
     const child = hub = run(current);
     child.done.then(result => {
@@ -163,9 +152,7 @@ async function serve() {
       checkOpen();
       if (hub !== child) throw Error(`中枢启动失败: ${await child.done}`);
       try {
-        const res = await fetch(admin, { signal: AbortSignal.timeout(500), redirect: 'error' });
-        await res.body?.cancel();
-        if (res.ok && hub === child) return;
+        if (fs.readFileSync(ready, 'utf8') === marker && hub === child) return;
       } catch { /* wait until the admin listener is ready */ }
     }
     throw Error('管理页健康检查超时');

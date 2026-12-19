@@ -1,6 +1,5 @@
 # Local hub configuration, pairing and supervisor runtime
-/settings.json
-/models.json
+/config.json
 /auth.json
 /models_cache.json
 /pair.svg

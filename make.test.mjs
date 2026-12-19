@@ -40,7 +40,7 @@ test('hub defaults, explicit overrides and working directory', t => {
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.calls, [{
     program: 'cargo', args: ['run', '--locked', '-p', 'laoda-hub'], cwd: root,
-    MIOT_PROFILE: 'xiaomi_home', LAODA_BIND: '0.0.0.0:8787', LAODA_INSTALL_TV: '0',
+    MIOT_PROFILE: 'xiaomi_home', LAODA_BIND: '', LAODA_INSTALL_TV: '0',
   }]);
   const [hub] = run(['hub'], { MIOT_PROFILE: 'custom', LAODA_BIND: '127.0.0.1:1234' }).calls;
   assert.equal(hub.MIOT_PROFILE, 'custom');
@@ -54,7 +54,8 @@ test('validate before running, dry run, stop on failure and preserve exit code',
   assert.deepEqual(invalid.calls, []);
   const preview = run(['-n', 'gateway-release', 'hub-status']);
   assert.equal(preview.status, 0);
-  assert.match(preview.stdout, /laoda-gateway-client[\s\S]*supervisor\.mjs"? status/);
+  assert.match(preview.stdout, /laoda-gateway-server[\s\S]*supervisor\.mjs"? status/);
+  assert.doesNotMatch(preview.stdout, /laoda-gateway-client/);
   assert.deepEqual(preview.calls, []);
   const failed = run(['hub-release', 'hub-update'], { MOCK_STATUS: '27' });
   assert.equal(failed.status, 27);

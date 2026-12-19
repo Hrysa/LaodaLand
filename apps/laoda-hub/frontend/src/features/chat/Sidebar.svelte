@@ -1,7 +1,7 @@
 <script>
   import ListRow from '../../lib/ui/ListRow.svelte';
   import IconButton from '../../lib/ui/IconButton.svelte';
-  let { chats = [], workspaces = [], scope = 'chat', active = null, onNavigate, onNew, onDelete, onWorkspace, onClose } = $props();
+  let { chats = [], workspaces = [], remote = false, scope = 'chat', active = null, canAddWorkspace = true, deviceOnline = false, onNavigate, onNew, onDelete, onWorkspace, onClose } = $props();
   const viewOf = chat => chat.workspace_id == null ? chat.kind : String(chat.workspace_id);
 </script>
 
@@ -25,11 +25,13 @@
     <ListRow title="Harness" selected={scope === 'harness'} onclick={() => onNavigate(null, 'harness')} />
   </section>
   <section>
-    <header><h2>工作区</h2>{@render add('添加工作区', () => onWorkspace(null))}</header>
+    <header><h2>工作区</h2>{#if canAddWorkspace}{@render add('添加工作区', () => onWorkspace(null))}{/if}</header>
     {#each workspaces.filter(space => !space.removed) as space (space.id)}
-      <ListRow title={space.name} status={!space.available ? '目录失效' : ''}
+      <ListRow title={space.name} status={!space.available ? (space.device && !deviceOnline ? '终端离线' : '目录不可用') : ''}
         selected={scope === String(space.id)} onclick={() => onNavigate(null, String(space.id))}
         actionLabel={`编辑工作区：${space.name}`} onaction={() => onWorkspace(space)} />
+    {:else}
+      {#if remote}<p>{canAddWorkspace ? '暂无工作区' : '终端离线，无法添加工作区'}</p>{/if}
     {/each}
   </section>
   <section>

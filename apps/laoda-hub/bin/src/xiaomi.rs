@@ -25,7 +25,7 @@ pub async fn from_env() -> Result<Option<Arc<MiotClient>>, Box<dyn std::error::E
         })
     };
     let region = Region::parse(&env::var("MIOT_REGION").unwrap_or_else(|_| "cn".into()))?;
-    let session_path = laoda_paths::file("xiaomi/session.json")?;
+    let session_path = laoda_paths::file("data/home/xiaomi/session.json")?;
     laoda_paths::ensure_private_dir(&laoda_paths::data_dir()?)?;
     laoda_paths::ensure_private_dir(session_path.parent().unwrap())?;
     let mut config = match profile.as_str() {

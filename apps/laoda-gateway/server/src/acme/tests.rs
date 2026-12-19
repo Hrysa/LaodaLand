@@ -195,16 +195,14 @@ impl Drop for TestApi {
 }
 
 async fn mock_api(root: &Path) -> Result<TestApi> {
-    let _ = (*laoda_gateway_protocol::provider())
-        .clone()
-        .install_default();
+    let _ = (*crate::provider()).clone().install_default();
     let identity = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()])?;
     fs::write(root, identity.cert.pem())?;
     let client = reqwest::Client::builder()
         .no_proxy()
         .add_root_certificate(reqwest::Certificate::from_der(identity.cert.der())?)
         .build()?;
-    let tls = rustls::ServerConfig::builder_with_provider(laoda_gateway_protocol::provider())
+    let tls = rustls::ServerConfig::builder_with_provider(crate::provider())
         .with_safe_default_protocol_versions()?
         .with_no_client_auth()
         .with_single_cert(
@@ -296,6 +294,38 @@ async fn wildcard_issue_cache_and_failed_renewal() -> Result<()> {
     assert_eq!((state.accounts, state.orders, state.deleted), (1, 3, 3));
     assert!(!state.txt_present);
 
+    Ok(())
+}
+
+#[tokio::test]
+async fn issuance_reports_success_and_sanitized_retry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("test.pem");
+    let api = mock_api(&root).await?;
+    let mut manager = Manager::open(
+        "tunnel.test",
+        "test@example.com".into(),
+        dir.path().into(),
+        true,
+        Cloudflare::test(api.client.clone(), &api.base),
+    )?;
+    manager.test_root = Some(root);
+    manager.directory = format!("{}/directory", api.base);
+    manager.propagation = Duration::ZERO;
+    let (monitor, mut status) = tokio::sync::watch::channel(crate::Status::default());
+    manager.monitor = Some(monitor);
+    let (_, renewal) = timeout(Duration::from_secs(10), manager.initial()).await??;
+    assert!(renewal > now());
+    assert!(status.borrow().certificate.message.contains("已获取并保存"));
+    api.mock.lock().unwrap().reject = true;
+    tokio::select! {
+        _ = manager.obtain(true) => panic!("unexpected issuance success"),
+        result = timeout(Duration::from_secs(10), status.wait_for(|s| s.certificate.message.contains("重试"))) => {
+            let current = result??;
+            let msg = &current.certificate.message;
+            assert!(msg.contains("续期失败") && msg.contains("DNS 验证") && !msg.contains("test failure"));
+        }
+    }
     Ok(())
 }
 

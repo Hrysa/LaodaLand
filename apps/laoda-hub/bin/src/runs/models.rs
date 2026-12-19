@@ -34,7 +34,10 @@ impl Models {
 
 impl Service {
     pub(super) async fn choose_model(&self, requested: Option<&str>) -> Result<String, ApiFailure> {
-        let saved = self.db.selected_model().await.map_err(storage_error)?;
+        let saved = self
+            .preferences
+            .home_model(&self.mode)
+            .map_err(|_| storage_error(Error::Storage))?;
         if requested.is_none() && saved.is_none() && !self.model.is_empty() {
             return Ok(self.model.clone());
         }
@@ -55,18 +58,18 @@ impl Service {
 
 pub(super) async fn catalog(State(s): State<Arc<Service>>) -> Result<Json<Value>, ApiFailure> {
     let list = s.models.list(&s.model).await?;
-    let selected =
-        s.db.selected_model()
-            .await
-            .map_err(storage_error)?
-            .filter(|m| list.contains(m))
-            .unwrap_or_else(|| {
-                if s.model.is_empty() {
-                    list[0].clone()
-                } else {
-                    s.model.clone()
-                }
-            });
+    let selected = s
+        .preferences
+        .home_model(&s.mode)
+        .map_err(|_| storage_error(Error::Storage))?
+        .filter(|m| list.contains(m))
+        .unwrap_or_else(|| {
+            if s.model.is_empty() {
+                list[0].clone()
+            } else {
+                s.model.clone()
+            }
+        });
     Ok(Json(json!({"models":list, "selected":selected})))
 }
 
@@ -80,6 +83,10 @@ pub(super) async fn select(
     Json(input): Json<Selection>,
 ) -> Result<Json<Value>, ApiFailure> {
     let id = s.choose_model(Some(&input.model)).await?;
-    s.db.select_model(id.clone()).await.map_err(storage_error)?;
+    let (preferences, mode, selected) = (s.preferences.clone(), s.mode.clone(), id.clone());
+    tokio::task::spawn_blocking(move || preferences.set_home_model(&mode, selected))
+        .await
+        .map_err(|_| storage_error(Error::Storage))?
+        .map_err(|_| storage_error(Error::Storage))?;
     Ok(Json(json!({"selected":id})))
 }

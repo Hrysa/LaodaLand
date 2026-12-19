@@ -25,35 +25,37 @@ node make.mjs hub
 LAODA_AGENT=demo cargo run --locked -p laoda-hub
 ```
 
-打开 http://127.0.0.1:8790/。管理页始终启动，与家庭任务模式无关，默认监听 `0.0.0.0:8790`，局域网设备可通过 `http://<中枢局域网 IP>:8790/` 访问。`LAODA_ADMIN_BIND` 可指定完整监听地址；未指定时使用 `0.0.0.0` 和 `LAODA_ADMIN_PORT`（默认 8790）。家庭接口由 `LAODA_BIND` 控制，默认 `0.0.0.0:8787`；启用家庭执行时使用 HTTPS 和手机扫码配对。管理页不通过家庭配对端口提供。管理页尚无独立账号认证，启用的文件与 Shell 功能可由访问管理页的设备使用，适用于可信局域网。Host 允许 IP 地址和 localhost，写请求要求同源；不支持任意自定义域名访问。
+默认打开 `https://localhost/` 或 `https://<局域网 IP>/`，监听 `0.0.0.0:443`，可用 `LAODA_HTTPS_BIND` 覆盖。首次启动在 `data/tls/self-signed/localhost/` 生成自签名证书，浏览器不会自动信任；请先在本机核对证书。只有 admin 能管理中枢，本机同样需要登录。全新安装从 `~/.laoda/data/identity/initial-password` 读取随机密码，首次改密成功后中枢会删除此文件。不要共享该目录。家庭配对仅在启用家庭任务或显式设置 `LAODA_BIND` 时独立监听，模型代理仅在启用时监听（默认回环地址 8789）。旧版 8790 管理接口已删除。
 
 ## 模块设置
 
 第一次启动 Proxy 和 Harness 均未启用。在“模块设置”配置并保存；已有活动回复或后台程序时，先停止再修改。应用配置失败会尝试恢复原配置，页面保留填写内容。启动时某个可选模块失败不会阻止管理页打开，可在页面修正配置。
 
-所有应用数据默认统一保存在当前用户的 `~/.laoda/`，与启动目录无关。设置文件为 `settings.json`，模型配置为 `models.json`。代理客户端密钥首次启动随机生成，与主机登录凭据分开存储。Unix 下目录权限为 0700，设置文件为 0600。不要共享该文件。
-
-目录结构：
+所有中枢数据默认位于 `~/.laoda/`，可用绝对路径 `LAODA_DATA_DIR` 指定隔离目录。`config.json` 是中枢设置的唯一来源：外观、模型代理、Harness、网关（含 HTTPS、DNS-01 和 Expose）及各模式家庭默认模型。`LAODA_HTTPS_BIND` 等进程启动参数不回写配置。Codex 自己的登录文件仍由 Codex 管理。
 
 ```text
 ~/.laoda/
-├── settings.json           # 模块配置、代理客户端密钥、主题偏好
-├── models.json             # 自定义 Responses 提供商与模型
-├── harness/                # 单一对话索引、JSONL 历史和执行记录
-├── files/                  # 文件工具的相对路径基准与 Shell 初始目录
-├── agent/                  # 家庭任务、配对凭据和证书
-├── xiaomi/                 # 米家会话及身份文件
-├── gateway/                # Gateway 默认账号数据库和 ACME 资料
-└── legacy/                 # 迁移前数据与资料备份
+├── config.json                 # 中枢设置及密钥（私有）
+├── agents.json                 # 可选：终端身份与工作区登记（私有）
+├── data/
+│   ├── identity/               # accounts.db、首次登录密码
+│   ├── home/<模式>/             # runs.sqlite、手机配对二维码
+│   ├── home/xiaomi/             # 米家登录会话
+│   ├── tls/                     # 本机 HTTPS、ACME、家庭接口 TLS 身份
+│   └── harness/                 # 对话索引、历史与执行记录
+├── files/                       # 用户文件和默认工具工作目录
+├── logs/                        # 诊断日志
+└── supervisor/                  # 更新程序和运行状态
 ```
 
-主题偏好也保存到服务端设置文件，不再保存在浏览器。`LAODA_HUB_DIR`、`LAODA_AGENT_DIR` 和 `MIOT_SESSION_PATH` 不再控制存储位置。需要隔离自动化测试时，可以用绝对路径的 `LAODA_DATA_DIR` 统一覆盖全部应用数据；正常使用无需设置。原始 Codex 登录和配置仍从设置中的 Codex 目录读取，由 Codex 自己管理。
+新版只读新格式和新路径，不自动迁移。如果接管旧部署，先停机备份，在中枢外一次性整理数据，再启动新版；不要把新旧二进制轮换用于不同的存储布局。
 
-从旧版迁移时先停止中枢，再执行以下命令。目标目录已存在时会停止，避免覆盖数据；旧数据有活动会话锁时也会停止。导入先在临时目录完成，再原子发布；多个工作区/provider 的对话合并到同一个索引，旧数据随后归档到 `legacy`。
+### 备份与恢复
 
-```sh
-cargo run --locked -p laoda-hub -- --migrate-from /absolute/path/to/apps/laoda-hub/.data
-```
+- 备份 `config.json`、`agents.json`（如有）、`data/` 和 `files/`，不备份运行日志和 Supervisor 产物。配置、账号库、证书私钥和备份都属于敏感数据；备份目录应仅自己可访问。
+- 停机后可复制完整目录。需单独备份运行中的 SQLite 库时，用本机 `sqlite3` 的 `.backup`，不要只复制主文件。账号库和每个家庭模式的库分别创建快照，并用 `PRAGMA integrity_check;` 验证每份快照返回 `ok` 后才纳入备份轮换。
+- 恢复时先停中枢及 Supervisor，把故障库和对应 `-wal`、`-shm` 或 `-journal` 一起另存。对选定的快照再次运行 `sqlite3 <快照> 'PRAGMA integrity_check;'`，将副本放回对应新路径，权限设为 `0600`。账号库恢复后用 `sqlite3 <账号库> 'DELETE FROM logins;'` 注销历史会话，重新核对停用账号和密码变更。家庭库恢复后，未确认完成的设备操作不会自动重发。
+- 配置损坏时不会自动覆盖；账号库打不开时不开放 HTTPS 入口，家庭任务库打不开时仅停用家庭任务入口。按日志定位，选择快照显式恢复，不自动重建或回滚数据。
 
 ### 模型代理
 
@@ -76,17 +78,17 @@ cargo run --locked -p laoda-hub -- --migrate-from /absolute/path/to/apps/laoda-h
 
 ### Harness 对话
 
-模型来源可以选择已启用的 Hub Proxy，也可以选择已有 `models.json` 文件与 provider。模型配置格式沿用新版 Harness：
-
-```json
-{"providers":{"example":{"baseUrl":"https://api.openai.com/v1","api":"openai-responses","apiKey":"YOUR_KEY","models":[{"id":"YOUR_MODEL","input":["text"]}]}}}
-```
+中枢对话统一使用 Hub 模型代理。启用对话服务前需启用模型代理；默认模型和每条消息的请求上限仍可在设置中调整。
 
 对话侧栏选择范围后，新建对话沿用所选范围。Chat 和 Harness 只显示各自未绑定工作区的会话。工作区会话只在所属工作区显示。Chat 不注册本机工具。旧会话默认是未关联工作区的 Harness。在「Harness」中新建对话时不绑定工作区，相对文件路径和 Shell 初始目录为 `~/.laoda/files/`。
 
-点击工作区旁的「＋」填写中枢所在电脑上的已有目录绝对路径，名称可留空。选中工作区后，新会话绑定该目录，历史和工具执行记录仍按会话分开。通过「···」改名、重新关联目录或移除；有运行任务时须先停止。目录失效时不回退到默认目录。移除不会删除项目文件和历史；可点击工作区「＋」，选择已移除的工作区并保存以恢复。工作区信息位于会话日志目录内的 `workspaces.json`，备份时请一并保留。
+点击工作区旁的「＋」打开「浏览目录」，在中枢所在电脑上从服务账号的主目录开始选择，也可直接填写服务器上的绝对路径。选用目录后点「保存」，名称可留空。选中工作区后，新会话绑定该目录，历史和工具执行记录仍按会话分开。通过「···」改名、重新关联目录或移除；有运行任务时须先停止。目录失效时不回退到默认目录。移除不会删除项目文件和历史；可点击工作区「＋」，选择已移除的工作区并保存以恢复。工作区信息位于会话日志目录内的 `workspaces.json`，备份时请一并保留。
 
-工具默认关闭；开启后仅 Harness 使用文件、Shell 和后台进程工具。工作区名称和路径会传给模型，开启文件工具时还会附带根目录下不超过 64 KiB 的 UTF-8 `AGENTS.md`。工作区不是沙箱：支持绝对路径，Shell 以当前用户权限执行，没有审批和自动撤销。后台进程与对话生成分别停止。
+目录选择器调用管理接口 `POST /api/explorer`，请求体为 `{"path":null}`（主目录）或 `{"path":"服务器绝对路径"}`。返回当前规范路径 `path`、上一级 `parent`（到根目录时为 `null`）及按名称排序的直接子目录 `directories`（每项含 `name`、`path`）。浏览仅限已登录管理员的同源请求，不创建目录，也不返回文件或文件内容。符号链接不作为列表项展示；可以输入有效的目录路径直接打开。
+
+Harness 始终提供文件、Shell 和后台进程工具；普通 Chat 不提供。工作区名称和路径会传给模型，还会附带根目录下不超过 64 KiB 的 UTF-8 `AGENTS.md`。工作区不是沙箱：支持绝对路径，Shell 以当前用户权限执行，没有审批和自动撤销。后台进程与对话生成分别停止。
+
+开启工具的 Harness（含工作区和 CLI）向 Responses 服务声明 `web_search`，由模型按需搜索。回答补充未列出的 HTTP(S) 引用。若服务明确拒绝此工具，本轮会尝试移除搜索后重试。`view_image` 可将本地 PNG、JPEG、WebP 图片发送给支持视觉的模型（单张至多 8 MiB，每批最多 4 张），发送前在内存中尝试无损 WebP 压缩，仅当逐像素比对一致且体积更小时采用；动画、带 ICC 或 Exif 的图片、超过 1200 万像素等情况保留原图，不修改磁盘文件。图片仅用于紧接的模型请求，不写入会话历史。请仅使用可信模型服务和设备访问管理页。普通 Chat 和 `--no-tools` 不启用以上功能。
 
 统一“对话”页保留新版 Harness 的多轮会话、模型切换、推理深度、Fast 选项、流式文本、手动/自动压缩、历史分页、执行记录、后台进程日志和停止能力。会话明文保存在 `~/.laoda/harness/`，所有 provider 共用同一个对话库，切换 provider 或启动目录不会切换历史；停止服务后备份索引及同级日志目录。服务重启后可能续跑未完成的对话，已执行的工具操作不会自动撤销。
 
@@ -95,6 +97,37 @@ cargo run --locked -p laoda-hub -- --migrate-from /absolute/path/to/apps/laoda-h
 ```sh
 cargo run --locked -p laoda-hub-harness --bin harness -- --config /path/to/models.json --no-tools "你好"
 ```
+
+### 终端工作区 Agent
+
+当前 Web 对话页顶部的「工作区设备」下拉框只筛选侧栏工作区；全局 Chat 和全局 Harness 始终连接中枢。远程工作区会话固定绑定到创建时的设备与工作区 ID，切换视图不迁移任务。Agent 主动通过 HTTPS 连接 Hub，不监听本地端口、不持有上游模型密钥，也不保存全局历史。中枢派发整轮任务，Agent 在本机循环调用中枢模型端点、运行本地工具并回传进度；中枢负责保存会话。
+
+1. 在中枢启用模型代理与 Harness。为目标平台构建终端二进制（Windows 文件名为 `workspace-agent.exe`）：
+
+   ```sh
+   cargo build --locked --release -p laoda-hub-harness --bin workspace-agent
+   ```
+
+2. 在终端运行（无需进入项目目录）：
+
+   ```sh
+   workspace-agent init https://hub.example.com
+   ```
+
+   地址必须是终端可达、证书名称匹配的 HTTPS 源。若是私有 CA 或自签证书，从可信渠道取得**公开证书** PEM，追加 `--ca /path/to/hub-cert.pem`，不要复制证书私钥。
+
+3. 在 5 分钟内，由管理员打开中枢「模块设置 → 工作区设备」，输入终端显示的配对码。中枢批准后，终端自动领取独立设备凭证、写入私有 `~/.laoda/workspace-agent.json`（如果设置 `LAODA_DATA_DIR`，以该目录为准）。配置不得位于授权工作区内，且 `init` 不覆盖已有配置。
+4. 运行 `workspace-agent` 接入中枢。配对不会创建工作区，也不会共享运行 `init` 时的目录。在中枢对话页顶部选择在线终端，点击侧栏工作区旁的「＋」→「浏览目录」，选定终端目录后保存。中枢保存工作区记录，Agent 只读取目录并验证路径，不在本机建立目录或保存工作区。离线终端不能浏览或新建，不会回退到中枢目录。
+
+设备下拉框和设置列表显示 Agent 上报的系统主机名；同名设备会附上设备 ID 的末尾几位以便区分。已配对的终端升级 Agent 并重连后会更新显示名称，无需重新配对，现有工作区和会话的绑定不变。
+
+Agent 默认从运行账号的主目录浏览。可以在终端配置中填写 `"browse_root": "/path/to/projects"` 缩小或指定浏览范围，然后重启 Agent。浏览只列子目录，不列文件、隐藏目录或符号链接；目录必须处于浏览范围内，不能包含 Agent 凭证或数据目录。列表最多返回 128 个子目录，知道路径时也可以在工作区表单直接输入。
+
+升级旧版时，中枢与终端都要更新：备份旧配置，删除终端配置的 `workspaces`、`pending_workspace` 和中枢 `agents.json` 各设备条目的 `workspaces`、`workspace_keys`，保留现有凭证。旧入口登记的工作区不自动迁移；在中枢重新添加目录。旧会话记录仍保留，不会改派到中枢。
+
+中枢将设备登记保存在数据目录的私有 `agents.json`。管理员可在「模块设置 → 工作区设备」查看在线/离线设备，选择「删除」并确认后立即撤销设备凭证，无须重启中枢。撤销不删除终端文件或已有会话，也不能保证停止终端上已经开始的本地操作。设备如需重新接入，先移除终端旧配置，再运行 `workspace-agent init` 重新配对。
+
+首版每个设备同时运行一轮任务。默认仅提供工作区内 UTF-8 文本读取；在终端配置的 `writable_roots` 数组显式列出允许写入和执行 Shell 的工作区绝对路径后，对应目录才开启现有文件工具和前台 Shell。**这不是沙箱**：开启后模型调用的工具拥有 Agent 服务账号的权限，请只在可信终端和目录使用，并用专用低权限账号运行；工作区只是起始目录，不是权限隔离。远程后台进程管理和手动压缩暂不开放。关闭浏览器不停止任务；终端断联或 Hub 重启时不会把未确认任务重发或改在本机执行，历史保留，已经执行的操作不会撤销。
 
 ## 家庭模块
 
@@ -111,7 +144,7 @@ cargo run --locked -p laoda-hub-harness --bin harness -- --config /path/to/model
 
 米家使用 `MIOT_PROFILE=disabled|xiaomi_home|custom`。`xiaomi_home` 沿用原集成公开应用元数据，具体许可见 [上游说明](../../packages/laoda-miot/UPSTREAM-LICENSE.md)。`MIOT_REGION` 默认 cn，可用 `MIOT_HOME_IDS` 限制家庭；米家会话保存在 `~/.laoda/xiaomi/session.json`。完整参数见 [.env.example](.env.example)，服务不自动读取此文件。
 
-家庭执行使用独立 SQLite 保存任务和配对状态，统一位于 `~/.laoda/agent/<模式>/`。手机通过生成的 `pair.svg` 配对；任务写入仍需确认并读回核验。家庭接口契约见 [OpenAPI](../../packages/contracts/openapi.yaml)。
+家庭执行使用独立 SQLite 保存任务和配对状态，统一位于 `~/.laoda/data/home/<模式>/`。手机通过生成的 `pair.svg` 配对；任务写入仍需确认并读回核验。家庭接口契约见 [OpenAPI](../../packages/contracts/openapi.yaml)。
 
 ## 验证
 
@@ -129,6 +162,17 @@ node --test apps/laoda-hub/bin/tests/configuration.test.mjs
 
 ## 中枢诊断日志
 
-中枢启动时写入一条启动标记，之后将中枢、Proxy、Harness 的 `WARN` 和 `ERROR` 追加至数据目录下的 `logs/hub.jsonl`，不受控制台 `RUST_LOG` 过滤影响。每行记录 Unix 毫秒时间 `time_ms`、级别、模块和简要原因；视事件附带 HTTP 状态码或会话编号。不要在日志消息中插入用户输入、上游原文、URL、密钥或原始异常。文件达到 5 MiB 后轮换，仅保留上一份 `hub.previous.jsonl`。
+中枢启动时写入一条启动标记，之后将中枢、Proxy、Harness 的 `WARN` 和 `ERROR` 追加至数据目录下的 `logs/hub.jsonl`，不受控制台 `RUST_LOG` 过滤影响。网关的 Expose 与证书生命周期也记录 `INFO` 进度、成功和 `WARN` 失败事件。每行记录 Unix 毫秒时间 `time_ms`、级别、模块和简要原因；视事件附带 HTTP 状态码或会话编号。不要在日志消息中插入用户输入、上游原文、URL、密钥或原始异常。文件达到 5 MiB 后轮换，仅保留上一份 `hub.previous.jsonl`。
 
 Windows 实时查看：`Get-Content "$HOME\.laoda\logs\hub.jsonl" -Tail 30 -Wait`。如设置了 `LAODA_DATA_DIR`，以该目录为准。
+
+### HTTPS 入口与可选应用映射
+
+Gateway Client 已移除。旧隧道不会自动迁移；请把仍需访问的 HTTP 服务添加到反向代理规则。不要与独立 Server 共用运行中的账号库、ACME 目录或监听端口。
+
+1. 用 admin 登录中枢，进入「模块设置 → 网关」。更改映射、证书和监听设置后重启中枢生效。
+2. 可勾选 Cloudflare DNS-01，填写邮箱、Zone ID 与 DNS 编辑 Token 并确认服务条款。未勾选则使用 `data/tls/cert.pem` 和 `data/tls/key.pem`，二者都不存在时自动生成自签名证书。内置模式不自动改公网 A/AAAA 记录。 DNS-01 签发和续期在后台执行，不阻塞中枢启动。等待签发时可通过 `localhost`、本机 `.local` 名称或局域网 IP 使用自签名证书登录；业务域名只使用有效的已缓存证书或新签发证书。
+3. 填业务后缀、HTTPS 监听地址和反向代理规则，每行一条，如 `nas=192.168.1.20:8080`。网关登录后的用户可通过 `https://nas.<后缀>/` 访问该 HTTP 服务。选填 [Expose](../laoda-gateway/README.md) 地址和 `~/.laoda/expose/pairing` 文件中的配对密钥（已包含指纹）。密钥与 DNS Token 明文存放在私有 `config.json`，仅登录管理员可通过网关设置接口读取，表单会明文回填。这些响应禁止缓存。公网通配解析指向 Expose，家庭 DNS 指向 Hub，HTTPS 端口保持一致。无需为应用安装客户端或开放 UDP 端口。
+4. 使用 `https://<中枢子域名>.<后缀>[:端口]/`，默认前缀 `hub`。停用应用映射后重启恢复默认本地 HTTPS 登录入口，不开放 HTTP。
+
+「设置 → 网关」实时显示当前 Expose 连接状态与 DNS-01 证书进度，保存待重启的配置不会覆盖当前运行状态。连接、签发和续期的进度及失败原因记录在 `<数据目录>/logs/hub.jsonl`，不会记录配对密钥或 DNS Token。

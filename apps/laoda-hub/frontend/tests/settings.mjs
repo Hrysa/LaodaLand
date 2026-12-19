@@ -19,7 +19,7 @@ try {
   const pending=new Map();
   function command(method,params={}){const id=++serial;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});}
   let settingsCalls=0,appearanceCalls=0;
-  const state={settings:{theme:'system',proxy:{enabled:false,bind:'127.0.0.1:8789',key:'secret-token-12345678',options:{codex_home:'',codex_bin:'codex',profile:null,timeout_seconds:300}},harness:{enabled:false,source:'proxy',provider:null,model:null,max_steps:64,tools:false}},proxy:{running:false,error:null},harness:{running:false,error:null},paths:{data:'C:/test',models:'C:/test/models.json'},home:{mode:'off',miot:false}};
+  const state={settings:{theme:'system',proxy:{enabled:false,bind:'127.0.0.1:8789',key:'secret-token-12345678',options:{codex_home:'',codex_bin:'codex',profile:null,timeout_seconds:300}},harness:{enabled:false,model:null,max_steps:64}},proxy:{running:false,error:null},harness:{running:false,error:null},paths:{data:'C:/test'},home:{mode:'off',miot:false}};
   ws.addEventListener('message',event=>{
     const msg=JSON.parse(event.data);
     if(msg.method==='Fetch.requestPaused'){
@@ -36,7 +36,7 @@ try {
         const body=JSON.parse(req.postData);
         assert.equal(req.headers['x-laoda-console'],'1');
         assert.equal(body.proxy.options.profile,null);
-        assert.equal(body.harness.provider,null);
+        assert.deepEqual(Object.keys(body.harness).sort(), ['enabled','max_steps','model']);
         if(settingsCalls===1){code=409;response={error:'配置失败'};}
         else{state.settings=body;response={settings:body,proxy:state.proxy,harness:state.harness};}
       }
@@ -50,6 +50,7 @@ try {
   await command('Fetch.enable',{patterns:[{urlPattern:'http://127.0.0.1:5173/api/*',requestStage:'Request'}]});
   await command('Page.navigate',{url:'http://127.0.0.1:5173/settings.html'});
   await wait("document.querySelector('#settings-theme')?.value === 'system'");
+  assert.equal(await run("!document.querySelector('#set-source, #set-provider, #model-config-path, #set-tools') && !!document.querySelector('#set-model') && !!document.querySelector('#set-steps')"),true);
   for(const width of [1440,390,320]){
     await command('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
     await wait(`innerWidth === ${width}`);

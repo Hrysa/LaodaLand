@@ -88,6 +88,8 @@ async fn real_adapter_requires_owner_approval_then_verifies_one_write() {
         let writes = Arc::new(AtomicUsize::default());
         let client = mock_miot(dir.path(), writes.clone(), readback).await;
         let service = Arc::new(Service {
+            preferences: crate::admin::ConfigStore::open(dir.path()).unwrap(),
+            mode: "local".into(),
             models: Default::default(),
             devices: Devices::Miot(client),
             db: Database::open(&dir.path().join("runs.db")).unwrap(),
@@ -229,6 +231,8 @@ async fn responses_proposal_must_wait_for_confirmation_and_report_actual_readbac
     let dir = tempfile::tempdir().unwrap();
     let lamp = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let service = Arc::new(Service {
+        preferences: crate::admin::ConfigStore::open(dir.path()).unwrap(),
+        mode: "demo".into(),
         models: Default::default(),
         db: Database::open(&dir.path().join("runs.db")).unwrap(),
         devices: Devices::Demo(lamp.clone()),
@@ -305,6 +309,8 @@ async fn independent_chat_streams_only_to_the_owner_and_has_no_tools() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("chat.db");
     let service = Arc::new(Service {
+        preferences: crate::admin::ConfigStore::open(dir.path()).unwrap(),
+        mode: "demo".into(),
         db: Database::open(&path).unwrap(),
         devices: Devices::Unavailable,
         models: Default::default(),
@@ -357,6 +363,8 @@ async fn model_selection_persists_and_rejects_unknown_models() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("agent.db");
     let s = Service {
+        preferences: crate::admin::ConfigStore::open(dir.path()).unwrap(),
+        mode: "demo".into(),
         db: Database::open(&path).unwrap(),
         devices: Devices::Unavailable,
         models: models::Models {
@@ -367,16 +375,15 @@ async fn model_selection_persists_and_rejects_unknown_models() {
         slots: Arc::new(Semaphore::new(4)),
         jobs: Default::default(),
     };
-    s.db.select_model("m2".into()).await.unwrap();
+    s.preferences.set_home_model("demo", "m2".into()).unwrap();
     assert_eq!(s.choose_model(None).await.ok().as_deref(), Some("m2"));
     assert_eq!(s.choose_model(Some("m1")).await.ok().as_deref(), Some("m1"));
     assert!(s.choose_model(Some("m3")).await.is_err());
     drop(s);
     assert_eq!(
-        Database::open(&path)
+        crate::admin::ConfigStore::open(dir.path())
             .unwrap()
-            .selected_model()
-            .await
+            .home_model("demo")
             .unwrap()
             .as_deref(),
         Some("m2")

@@ -13,10 +13,10 @@ use std::{
 use tempfile::NamedTempFile;
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Manifest {
     version: u32,
-    directory: Option<String>,
-    chats: Option<Vec<Chat>>,
+    directory: String,
 }
 
 // Every record carries the latest metadata and only the new messages.
@@ -25,6 +25,8 @@ struct Manifest {
 struct Delta<'a> {
     kind: super::Kind,
     workspace_id: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent_device: Option<&'a str>,
     id: u64,
     title: &'a str,
     model: &'a str,
@@ -47,7 +49,7 @@ impl Store {
     pub(super) fn open(path: Option<PathBuf>, client: &OpenAI) -> Result<(Self, Vec<Shared>)> {
         let path = match path {
             Some(path) => std::path::absolute(path)?,
-            None => laoda_paths::file("harness/sessions.json")?,
+            None => laoda_paths::file("data/harness/sessions.json")?,
         };
         laoda_paths::ensure_private_dir(path.parent().context("无效的会话文件路径")?)?;
         let lock = File::options()
@@ -60,44 +62,26 @@ impl Store {
             .with_context(|| format!("会话文件已被其他服务占用：{}", path.display()))?;
         let parent = path.parent().unwrap();
         let mut chats = Vec::new();
-        let mut directory = None;
-        let mut legacy = None;
-        if path.try_exists()? {
-            let bytes = fs::read(&path)?;
-            let data: Manifest = serde_json::from_slice(&bytes)
-                .with_context(|| format!("无法解析会话文件，保留原文件：{}", path.display()))?;
-            match (data.version, data.directory, data.chats) {
-                (1, None, Some(old)) => {
-                    let count = old.len();
-                    for (i, mut chat) in old.into_iter().enumerate() {
-                        chat.order = (count - i) as u64;
-                        chats.push(chat);
-                    }
-                    legacy = Some(bytes);
-                }
-                (2, Some(name), None) => {
-                    ensure!(
-                        name.starts_with("sessions-")
-                            && name
-                                .chars()
-                                .all(|c| { c.is_ascii_alphanumeric() || c == '-' }),
-                        "无效的会话目录"
-                    );
-                    directory = Some(parent.join(name));
-                }
-                _ => anyhow::bail!("不支持的会话文件版本或格式"),
+        let (directory, staging) = match fs::read(&path) {
+            Ok(bytes) => {
+                let data: Manifest = serde_json::from_slice(&bytes)
+                    .with_context(|| format!("无法解析会话文件，保留原文件：{}", path.display()))?;
+                ensure!(data.version == 2, "不支持的会话文件版本");
+                let name = data.directory;
+                ensure!(
+                    name.starts_with("sessions-")
+                        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
+                    "无效的会话目录"
+                );
+                (parent.join(name), None)
             }
-        }
-        // Stage all logs before publishing the manifest. An interrupted migration
-        // leaves the original file authoritative, never a half-migrated store.
-        let (directory, staging) = match directory {
-            Some(dir) => (dir, None),
-            None => {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let tmp = tempfile::Builder::new()
                     .prefix("sessions-")
                     .tempdir_in(parent)?;
                 (tmp.path().to_owned(), Some(tmp))
             }
+            Err(error) => return Err(error.into()),
         };
         // A copied manifest in the same parent can refer to the same logs.
         let directory_lock = File::options()
@@ -136,22 +120,11 @@ impl Store {
             chat.unsaved = chat.restore(client)?;
         }
         for chat in &mut chats {
-            if staging.is_some() || chat.unsaved {
+            if chat.unsaved {
                 store.save(chat)?;
             }
         }
         if let Some(tmp) = staging {
-            if let Some(bytes) = legacy {
-                let backup = path.with_added_extension("v1.bak");
-                if backup.try_exists()? {
-                    ensure!(fs::read(&backup)? == bytes, "旧会话备份已存在且内容不同");
-                } else {
-                    let mut out = NamedTempFile::new_in(parent)?;
-                    out.write_all(&bytes)?;
-                    out.as_file().sync_all()?;
-                    out.persist_noclobber(backup).map_err(|e| e.error)?;
-                }
-            }
             let mut out = NamedTempFile::new_in(parent)?;
             let name = store.directory.file_name().unwrap().to_str().unwrap();
             serde_json::to_writer(
@@ -191,6 +164,7 @@ impl Store {
             id: chat.id,
             kind: chat.kind,
             workspace_id: chat.workspace_id,
+            agent_device: chat.agent_device.as_deref(),
             title: &chat.title,
             model: &chat.model,
             level: &chat.level,
@@ -230,7 +204,7 @@ impl Store {
 }
 
 // Read committed JSONL records backwards in bounded blocks. A record may span
-// multiple blocks (including a v1 migration containing an entire transcript).
+// multiple blocks.
 fn backwards(
     file: &mut File,
     mut end: u64,
@@ -438,24 +412,34 @@ mod tests {
     }
 
     #[test]
-    fn migrates_once_appends_only_new_messages_and_recovers_tail() -> Result<()> {
+    fn appends_only_new_messages_and_recovers_tail() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("sessions.json");
         let client = OpenAI::new("http://localhost/v1", "offline".into(), "model".into())?;
         let open = || Store::open(Some(path.clone()), &client);
-        let original = serde_json::to_vec(&json!({
-            "version": 1, "workspace": dir.path().canonicalize()?, "provider": client.provider(),
-            "chats": [
-                {"id": 2, "title": "b", "model": "model", "messages": []},
-                {"id": 1, "title": "a", "model": "model", "messages": [
-                    {"role": "user", "text": "first"},
-                    {"role": "assistant", "text": "answer"}
-                ]}
-            ]
-        }))?;
-        fs::write(&path, &original)?;
+        let (store, _) = open()?;
+        let mut first = Chat {
+            id: 1,
+            order: 1,
+            title: "a".into(),
+            model: "model".into(),
+            messages: vec![
+                json!({"role":"user", "text":"first"}),
+                json!({"role":"assistant", "text":"answer"}),
+            ],
+            ..Chat::default()
+        };
+        let mut second = Chat {
+            id: 2,
+            order: 2,
+            title: "b".into(),
+            model: "model".into(),
+            ..Chat::default()
+        };
+        store.save(&mut first)?;
+        store.save(&mut second)?;
+        drop(store);
         let (store, chats) = open()?;
-        assert_eq!(fs::read(path.with_added_extension("v1.bak"))?, original);
         let manifest = fs::read(&path)?;
         let log = store.log(1);
         let before = fs::read(&log)?;

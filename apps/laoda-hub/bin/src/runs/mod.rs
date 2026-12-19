@@ -55,6 +55,8 @@ fn storage_error(error: Error) -> ApiFailure {
 
 pub struct Service {
     db: Database,
+    preferences: crate::admin::ConfigStore,
+    mode: String,
     devices: Devices,
     provider: Option<Arc<dyn ModelProvider>>,
     model: String,
@@ -78,6 +80,7 @@ struct Decision {
 pub struct AgentData {
     db: Database,
     dir: PathBuf,
+    identity: (Vec<u8>, Vec<u8>),
     pub discovery_id: String,
 }
 
@@ -87,18 +90,42 @@ impl AgentData {
         if !matches!(mode, "local" | "demo" | "responses") {
             return Err("LAODA_AGENT 需要设置为 demo、local 或 responses".into());
         }
-        let dir = laoda_paths::file("agent")?.join(mode);
+        let dir = laoda_paths::file("data/home")?.join(mode);
         laoda_paths::ensure_private_dir(&laoda_paths::data_dir()?)?;
         laoda_paths::ensure_private_dir(&dir)?;
         let db = Database::open(&dir.join("runs.sqlite"))?;
-        let (cert, _) = db.identity()?;
-        let discovery_id = format!("{:x}", Sha256::digest(cert));
+        let tls = laoda_paths::file("data/tls/home")?.join(mode);
+        laoda_paths::ensure_private_dir(&tls)?;
+        let identity = read_identity(&tls.join("identity.pem"))?;
+        let discovery_id = format!("{:x}", Sha256::digest(&identity.0));
         Ok(Self {
             db,
             dir,
+            identity,
             discovery_id,
         })
     }
+}
+
+fn read_identity(path: &std::path::Path) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
+    let pem = match std::fs::read(path) {
+        Ok(pem) => pem,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let generated = rcgen::generate_simple_self_signed(vec!["laoda-hub.local".into()])?;
+            let pem = format!(
+                "{}\n{}",
+                generated.cert.pem(),
+                generated.signing_key.serialize_pem()
+            );
+            crate::admin::private_write(path, pem.as_bytes())?;
+            pem.into_bytes()
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let cert = CertificateDer::from_pem_slice(&pem)?;
+    let key = PrivateKeyDer::from_pem_slice(&pem)?;
+    Ok((cert.to_vec(), key.secret_der().to_vec()))
 }
 
 impl Service {
@@ -108,6 +135,7 @@ impl Service {
         miot: Option<Arc<laoda_miot::MiotClient>>,
         address: &str,
         base: Router,
+        preferences: crate::admin::ConfigStore,
     ) -> Result<
         (Router, axum_server::tls_rustls::RustlsConfig, Arc<Self>),
         Box<dyn std::error::Error>,
@@ -135,10 +163,14 @@ impl Service {
             provider = Some(Arc::new(adapter));
         }
         let models = models::Models::new(mode).await?;
-        let AgentData { db, dir, .. } = data;
-        let (pairing, tls) = Pairing::create(db.clone(), &dir, address).await?;
+        let AgentData {
+            db, dir, identity, ..
+        } = data;
+        let (pairing, tls) = Pairing::create(db.clone(), &dir, address, identity).await?;
         let service = Arc::new(Self {
             db,
+            preferences,
+            mode: mode.into(),
             devices,
             provider,
             model,

@@ -1,4 +1,6 @@
+pub mod agent;
 mod compact;
+
 pub mod server;
 use compact::{Budget, estimate};
 pub use compact::{Checkpoint, CompactEvent};
@@ -79,6 +81,7 @@ impl OpenAI {
             provider: "OpenAI".into(),
             http: Client::builder()
                 .timeout(Duration::from_secs(120))
+                .redirect(reqwest::redirect::Policy::none())
                 .build()?,
             endpoint: format!("{}/responses", base_url.trim_end_matches('/')),
             key,
@@ -191,11 +194,15 @@ impl OpenAI {
         report: impl Fn(&str, &str, &Value),
     ) -> Result<String> {
         let report = &report;
+        let mut tools = registry.definitions().to_vec();
+        if !tools.is_empty() {
+            tools.push(json!({"type":"web_search"}));
+        }
         self.turn(
             history,
             instructions,
             prompt,
-            registry.definitions(),
+            &tools,
             |name, args| async move {
                 let path = if name == "shell" {
                     registry.shell().map_or("shell", Shell::name)
@@ -217,7 +224,15 @@ impl OpenAI {
                     Ok(value) => json!({"ok":true,"result":value}),
                     Err(error) => json!({"ok":false,"error":format!("{error:#}")}),
                 };
-                report(&name, &path, &output);
+                if name == "view_image" && output["ok"] == true {
+                    report(
+                        &name,
+                        &path,
+                        &json!({"ok":true,"result":{"bytes":output["result"]["bytes"]}}),
+                    );
+                } else {
+                    report(&name, &path, &output);
+                }
                 output
             },
             preview,
@@ -272,6 +287,10 @@ impl OpenAI {
         };
         input.push(user.clone());
         let mut seen = HashSet::new();
+        // Keep binary data out of text token estimates, compaction and history.
+        let mut images = HashMap::<String, Value>::new();
+        let mut search = tools.iter().any(|t| t["type"] == "web_search");
+        let mut sources = Vec::new();
         let limit = self.max_steps();
         for step in 1..=limit {
             let mut usage = None;
@@ -281,11 +300,28 @@ impl OpenAI {
                 let mut request = json!({
                     "model": self.model, "input": input, "stream": true, "store": false
                 });
+                if !images.is_empty() {
+                    for item in request["input"].as_array_mut().unwrap() {
+                        if item["type"] == "function_call_output"
+                            && let Some(url) =
+                                item["call_id"].as_str().and_then(|id| images.get(id))
+                        {
+                            item["output"] =
+                                json!([{"type":"input_image","image_url":url,"detail":"auto"}]);
+                        }
+                    }
+                }
                 if !instructions.is_empty() {
                     request["instructions"] = json!(instructions);
                 }
                 if !tools.is_empty() {
-                    request["tools"] = json!(tools);
+                    request["tools"] = Value::Array(
+                        tools
+                            .iter()
+                            .filter(|t| search || t["type"] != "web_search")
+                            .cloned()
+                            .collect(),
+                    );
                     if step == limit {
                         request["tool_choice"] = json!("none");
                     }
@@ -322,9 +358,30 @@ impl OpenAI {
                     {
                         budget.forced = true;
                     }
+                    Err(e) if !streamed && search && unsupported_search(&e.to_string()) => {
+                        search = false;
+                    }
                     Err(e) => return Err(e),
                 }
             };
+            images.clear();
+            for part in output
+                .iter()
+                .filter(|i| i["type"] == "message")
+                .filter_map(|i| i["content"].as_array())
+                .flatten()
+            {
+                for citation in part["annotations"].as_array().into_iter().flatten() {
+                    if citation["type"] == "url_citation"
+                        && let Some(raw) = citation["url"].as_str()
+                        && let Ok(url) = reqwest::Url::parse(raw)
+                        && matches!(url.scheme(), "http" | "https")
+                        && !sources.contains(&url)
+                    {
+                        sources.push(url);
+                    }
+                }
+            }
             let mut calls = Vec::new();
             for item in output.iter().filter(|i| i["type"] == "function_call") {
                 ensure!(
@@ -343,7 +400,7 @@ impl OpenAI {
                 calls.push((id, name, args));
             }
             if calls.is_empty() {
-                let text: String = output
+                let mut text: String = output
                     .iter()
                     .filter(|i| i["type"] == "message")
                     .filter_map(|i| i["content"].as_array())
@@ -351,6 +408,19 @@ impl OpenAI {
                     .filter_map(|part| part["text"].as_str().or_else(|| part["refusal"].as_str()))
                     .collect();
                 ensure!(!text.trim().is_empty(), "OpenAI returned no answer");
+                let mut links = String::new();
+                for url in &sources {
+                    if !text.contains(url.as_str()) {
+                        if links.is_empty() {
+                            links.push_str("\n\n来源：");
+                        }
+                        links.push_str(&format!("\n- <{url}>"));
+                    }
+                }
+                if !links.is_empty() {
+                    preview(&links);
+                    text.push_str(&links);
+                }
                 input.extend(output);
                 history.model.clone_from(&self.model);
                 history.usage = usage;
@@ -376,13 +446,22 @@ impl OpenAI {
             // Replay the entire ordered output, including reasoning, before the results.
             let mut results = Vec::new();
             for (id, name, args) in calls {
-                let result = match serde_json::from_str::<Value>(args) {
+                let mut result = match serde_json::from_str::<Value>(args) {
                     _ if !tools.iter().any(|t| t["name"] == name) => {
                         json!({"error":"unknown tool"})
                     }
                     Ok(args) if args.is_object() => execute(name.to_owned(), args).await,
                     _ => json!({"error":"expected a JSON object"}),
                 };
+                if name == "view_image" && result["result"]["image_url"].is_string() {
+                    if images.len() < 4 {
+                        images.insert(id.to_owned(), result["result"]["image_url"].take());
+                        result["result"]["notice"] =
+                            json!("Image shown once; use view_image again if needed.");
+                    } else {
+                        result = json!({"ok":false,"error":"At most four images per batch"});
+                    }
+                }
                 results.push(json!({
                     "type":"function_call_output", "call_id":id, "output":result.to_string()
                 }));
@@ -491,4 +570,18 @@ impl OpenAI {
         }
         bail!("OpenAI stream ended before response.completed")
     }
+}
+
+fn unsupported_search(error: &str) -> bool {
+    let msg = error.to_ascii_lowercase();
+    msg.contains("web_search")
+        && [
+            "unsupported",
+            "not supported",
+            "unknown tool",
+            "invalid value",
+            "not allowed",
+        ]
+        .iter()
+        .any(|s| msg.contains(s))
 }

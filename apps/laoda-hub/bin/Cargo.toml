@@ -7,6 +7,7 @@ publish.workspace = true
 description = "牢大中枢 · 家庭中枢服务"
 
 [dependencies]
+laoda-gateway-server = { path = "../../laoda-gateway/server" }
 laoda-paths.workspace = true
 laoda-hub-harness = { path = "../harness" }
 laoda-hub-proxy = { path = "../proxy" }
@@ -31,9 +32,11 @@ tokio.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+if-addrs = "0.15"
 mdns-sd = "0.22.1"
 getrandom.workspace = true
 
-[dev-dependencies]
+subtle = "2"
+
 tower = { version = "0.5", features = ["util"] }
 

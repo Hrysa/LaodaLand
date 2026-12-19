@@ -10,7 +10,7 @@ const temp=await mkdtemp(path.join(tmpdir(),'hub-app-integration-'));
 const chrome=process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 let server, browser, ws;
 try {
-  await writeFile(path.join(temp,'settings.json'),JSON.stringify({harness:{enabled:false},proxy:{enabled:false}}));
+  await writeFile(path.join(temp,'config.json'),JSON.stringify({harness:{enabled:false},proxy:{enabled:false}}));
   const reserve=net.createServer();await new Promise(resolve=>reserve.listen(0,'127.0.0.1',resolve));const port=reserve.address().port;await new Promise(resolve=>reserve.close(resolve));
   const origin=`http://127.0.0.1:${port}`;
   server=spawn(path.resolve('target/debug/laoda-hub.exe'),[],{env:{...process.env,LAODA_DATA_DIR:temp,LAODA_BIND:'127.0.0.1:0',LAODA_ADMIN_BIND:`127.0.0.1:${port}`,LAODA_AGENT:'demo',MIOT_PROFILE:'disabled',CODEX_HOME:path.join(temp,'codex')},stdio:'ignore'});
@@ -59,7 +59,7 @@ try {
   assert.deepEqual(validity,[],'设置表单存在未通过校验的字段');
   await run("document.querySelector('.app-panels > div:not([hidden]) form').requestSubmit()");
   try { await wait("document.querySelector('.save-row')?.textContent.includes('已保存')"); } catch(cause) { throw Error(`${cause.message}; UI=${await run("document.querySelector('.app-panels > div:not([hidden]) main')?.innerText.slice(-500)")}`); }
-  const saved=JSON.parse(await readFile(path.join(temp,'settings.json'),'utf8'));
+  const saved=JSON.parse(await readFile(path.join(temp,'config.json'),'utf8'));
   assert.equal(saved.theme,'dark');
   await run("document.querySelector('a[href=\"?view=chat\"]').click()");
   await wait("!!document.querySelector('#chat-prompt')");

@@ -45,10 +45,29 @@ struct Record {
     id: String,
 }
 
+#[derive(Debug)]
+pub(super) struct ApiFailure(reqwest::StatusCode, Vec<u32>);
+
+impl std::fmt::Display for ApiFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Cloudflare HTTP {}，错误代码 {:?}",
+            self.0.as_u16(),
+            self.1
+        )
+    }
+}
+
+impl std::error::Error for ApiFailure {}
+
 impl Cloudflare {
     pub(super) fn from_env() -> Result<Self> {
         let zone = std::env::var("CF_ZONE_ID").context("set CF_ZONE_ID")?;
         let token = std::env::var("CF_DNS_API_TOKEN").context("set CF_DNS_API_TOKEN")?;
+        Self::new(zone, token)
+    }
+    pub(super) fn new(zone: String, token: String) -> Result<Self> {
         ensure!(
             zone.len() == 32 && zone.bytes().all(|b| b.is_ascii_hexdigit()),
             "invalid CF_ZONE_ID"
@@ -90,15 +109,14 @@ impl Cloudflare {
             .json()
             .await
             .with_context(|| format!("Cloudflare returned HTTP {status}"))?;
-        let codes: Vec<_> = response.errors.iter().map(|err| err.code).collect();
+        let codes: Vec<_> = response.errors.iter().map(|err| err.code).take(8).collect();
         // Deleting a record again is harmless after a crash between DELETE and clearing the journal.
         if deleting && codes.contains(&81044) {
             return Ok(response);
         }
-        ensure!(
-            status.is_success() && response.success,
-            "Cloudflare HTTP {status}, error codes {codes:?}"
-        );
+        if !status.is_success() || !response.success {
+            return Err(ApiFailure(status, codes).into());
+        }
         Ok(response)
     }
 

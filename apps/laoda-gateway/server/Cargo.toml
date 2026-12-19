@@ -5,6 +5,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+axum.workspace = true
+tower = { version="0.5", features=["util"] }
+futures-util = "0.3"
 laoda-paths.workspace = true
 anyhow.workspace = true
 arc-swap = "1"
@@ -18,17 +21,18 @@ tempfile = "3"
 x509-parser = "0.18"
 clap.workspace = true
 http-body-util = "0.1"
-hyper = { version = "1", features = ["client", "http1", "server"] }
+hyper = { version = "1", features = ["client", "http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
-laoda-gateway-protocol.workspace = true
-quinn.workspace = true
 rand = "0.9"
+ring = "0.17"
 rustls.workspace = true
 subtle = "2"
 tokio = { workspace = true, features = ["signal", "rt-multi-thread"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
 [dev-dependencies]
-laoda-gateway-client = { path = "../client" }
 rcgen = { version = "0.14", features = ["x509-parser"] }
 base64 = "0.22"

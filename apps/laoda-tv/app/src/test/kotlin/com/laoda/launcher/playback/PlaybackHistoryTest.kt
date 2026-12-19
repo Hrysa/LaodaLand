@@ -39,11 +39,12 @@ class PlaybackHistoryTest {
         add(data, addedAgain, 80_000, stamp = 2)
         assertEquals(1, data.length()); assertEquals("new-local-account", PlaybackHistory.records(data).single().request.accountId)
     }
-    @Test fun legacyAnonymousProgressIsReadableButIsNotInventedIntoHistory() {
-        val data = JSONObject().put(PlaybackHistory.legacyKey(cloud), JSONObject().put("position", 90_000).put("updated", 1))
-        assertEquals(90_000L, PlaybackHistory.resume(data, cloud)); assertTrue(PlaybackHistory.records(data).isEmpty())
+    @Test fun accountIdentityDoesNotReadOrOverwriteLocalIdProgress() {
+        val local = cloud.copy(accountIdentity = "")
+        val data = JSONObject().put(PlaybackHistory.key(local), JSONObject().put("position", 90_000))
+        assertEquals(0L, PlaybackHistory.resume(data, cloud))
         add(data, cloud, 95_000, stamp = 2)
-        assertFalse(data.has(PlaybackHistory.legacyKey(cloud))); assertEquals(1, PlaybackHistory.records(data).size)
+        assertEquals(90_000L, PlaybackHistory.resume(data, local))
         assertEquals(95_000L, PlaybackHistory.resume(data, cloud))
     }
     @Test fun failedOrUnrenderedOpenDoesNotCreateAHistoryEntry() {

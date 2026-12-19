@@ -1,8 +1,10 @@
 # Hub Harness
 
-本目录迁自 `codex-proxy/harness`，以新版源码为准。作为 `laoda-hub-harness` 库提供多轮对话、Responses 工具循环、上下文压缩、文件与 Shell 工具、后台进程和 JSONL 会话持久化。
+`laoda-hub-harness` 提供多轮对话、Responses 工具循环、上下文压缩、后台进程和会话持久化。Hub 的 HTTP 入口和管理界面由 `../bin` 承载。家庭设备任务审批由独立的 `packages/laoda-harness` 处理。
 
-所有 Web UI 和 HTTP 入口统一由 `../bin` 承载，本库不提供页面或独立 HTTP 服务。入口为 `server::Service::open` 和 `Service::dispatch`；主程序负责模块生命周期、模型配置、本机访问控制和会话路径。数据默认统一保存到 `~/.laoda/`，不再有工作区绑定或按 provider 分库。相对文件路径及 Shell 初始目录为 `files/`；工具同时接受绝对路径。家庭任务审批仍由 `packages/laoda-harness` 提供。
+- Chat 不注册本机工具。未绑定工作区的 Harness 以数据目录内的 `files/` 为工具起点；工作区会话使用绑定目录，远程任务由绑定的终端执行。工作目录不是安全沙箱。
+- 会话索引、日志和工作区信息保存在数据目录的 `data/harness/`。权限、备份与终端配对见[中枢说明](../README.md#harness-对话)。
+- 单次 CLI 默认注册文件与 Shell 工具，使用 `--no-tools` 可关闭；配置默认读取数据目录下的 `models.json`，可通过 `--config` 指定。
 
 在合集根目录运行：
 
@@ -13,5 +15,3 @@ cargo run --locked -p laoda-hub-harness --bin harness -- --config /path/to/model
 # 模块测试；Hub Web 行为测试位于 bin/tests/harness.rs：
 cargo test --locked -p laoda-hub-harness -p laoda-hub
 ```
-
-模型配置、工具权限、数据目录和 UI 使用方式见 [Hub 说明](../README.md)。单次 CLI 的参数可用 `--help` 查看。CLI 沿用新版默认启用文件/Shell 的行为，可用 `--no-tools` 关闭；Hub UI 默认关闭工具。

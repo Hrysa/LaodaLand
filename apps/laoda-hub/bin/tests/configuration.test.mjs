@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { configuration } from '../ui/configuration.js';
+import { configuration } from '../../frontend/src/features/proxy/configuration.js';
 
 const base = 'http://127.0.0.1:8789/v1';
 const models = [

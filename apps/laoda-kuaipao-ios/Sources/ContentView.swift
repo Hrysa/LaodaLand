@@ -90,7 +90,7 @@ private struct SettingsView: View {
                         NavigationLink {
                             AgentPreferencesView()
                         } label: {
-                            Label("Agent 账号与模型", systemImage: "person.crop.circle")
+                            Label("Agent 模型设置", systemImage: "person.crop.circle")
                         }
                     }
                 }
@@ -147,14 +147,12 @@ private struct PaperButton: ButtonStyle {
 
 struct AgentPreferencesView: View {
     @Environment(HubStore.self) private var hub
-    @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .title2) private var heading: CGFloat = 26
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
-                Text("账号与模型").font(.system(size: heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                if hub.health?.capabilities.agentMode == "codex" { account }
+                Text("模型设置").font(.system(size: heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 if let catalog = hub.agentModels {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("推理模型").font(.title3.weight(.medium))
@@ -185,44 +183,5 @@ struct AgentPreferencesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .tint(Paper.link)
         .task(id: hub.address) { await hub.refreshModels() }
-        .task(id: hub.codexAccount?.pending) {
-            while hub.codexAccount?.pending == true && !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                if scenePhase == .active { await hub.refreshModels() }
-            }
-        }
-    }
-
-    @ViewBuilder private var account: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Codex 账号").font(.title3.weight(.medium))
-            if let mode = hub.codexAccount?.mode {
-                Label("已登录 · \(mode)", systemImage: "checkmark.circle")
-                Text("已配对的手机共用中枢的账号。").foregroundStyle(Paper.secondary)
-            } else if hub.codexAccount?.pending == true {
-                Label("等待授权", systemImage: "clock")
-                if let login = hub.deviceLogin, hub.codexAccount?.mine == true {
-                    Text("只在官方页面输入下方代码，授权这台中枢使用你的账号。")
-                    Text(login.userCode).font(.title2.monospaced()).textSelection(.enabled).privacySensitive()
-                    Link("打开 ChatGPT 授权页", destination: login.verificationURL)
-                        .buttonStyle(PaperButton())
-                }
-                if hub.codexAccount?.mine == true {
-                    Button("取消登录") { Task { await hub.refreshModels(.cancel) } }
-                        .buttonStyle(PaperButton(primary: false))
-                } else {
-                    Text("请在发起登录的设备上完成授权。")
-                }
-            } else if let status = hub.codexAccount {
-                Text(status.failed ? "登录未完成，请重试。" : "中枢尚未登录。")
-                if status.deviceLogin {
-                    Text("登录后，已配对手机的任务会使用这个账号。").foregroundStyle(Paper.secondary)
-                    Button("使用 ChatGPT 登录") { Task { await hub.refreshModels(.login) } }
-                        .buttonStyle(PaperButton())
-                } else {
-                    Text("请在运行中枢的电脑上打开本机管理页，登录后刷新状态。").foregroundStyle(Paper.secondary)
-                }
-            }
-        }
     }
 }

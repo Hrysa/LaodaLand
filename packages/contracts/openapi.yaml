@@ -2,10 +2,10 @@ openapi: 3.1.0
 info:
   title: 牢大中枢 API
   version: 0.1.0
-  description: 兼容模式提供 HTTP 和送达回执。启用 Agent 执行模式后改用 HTTPS，配对后使用手机凭据。模型代理为 Hub 独立模块，默认在 8789 端口提供接口，使用独立的代理密钥。
+  description: 未启用 Agent 且未设置 LAODA_BIND 时不启动家庭接口。显式绑定后，非执行模式提供无认证 HTTP 和送达回执。启用 Agent 执行模式后改用 HTTPS，配对后使用手机凭据。模型代理为 Hub 独立模块，启用后默认在 127.0.0.1:8789提供接口，使用独立的代理密钥。
 servers:
   - url: http://localhost:8787
-    description: 兼容模式
+    description: 非执行模式示例，需显式设置 LAODA_BIND
   - url: https://localhost:8787
     description: 执行模式，证书指纹由二维码提供
 security:
@@ -376,7 +376,7 @@ paths:
         '401':
           description: 配对码无效、已使用或过期
   /v1/models:
-    servers: [{url: http://127.0.0.1:8789, description: Hub Proxy 独立监听端口}]
+    servers: [{url: "http://127.0.0.1:8789", description: Hub Proxy 独立监听端口}]
     get:
       operationId: listUpstreamModels
       security: [{proxyKey: []}]
@@ -387,7 +387,7 @@ paths:
         '401':
           description: 代理客户端密钥失效
   /v1/codex-models:
-    servers: [{url: http://127.0.0.1:8789, description: Hub Proxy 独立监听端口}]
+    servers: [{url: "http://127.0.0.1:8789", description: Hub Proxy 独立监听端口}]
     get:
       operationId: nativeUpstreamModels
       security: [{proxyKey: []}]
@@ -398,7 +398,7 @@ paths:
         '401':
           description: 代理客户端密钥失效
   /v1/responses:
-    servers: [{url: http://127.0.0.1:8789, description: Hub Proxy 独立监听端口}]
+    servers: [{url: "http://127.0.0.1:8789", description: Hub Proxy 独立监听端口}]
     post:
       operationId: upstreamResponses
       security: [{proxyKey: []}]
@@ -414,7 +414,7 @@ paths:
         '401':
           description: 代理客户端密钥失效
   /v1/responses/compact:
-    servers: [{url: http://127.0.0.1:8789, description: Hub Proxy 独立监听端口}]
+    servers: [{url: "http://127.0.0.1:8789", description: Hub Proxy 独立监听端口}]
     post:
       operationId: compactUpstreamResponses
       security: [{proxyKey: []}]

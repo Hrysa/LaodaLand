@@ -12,8 +12,6 @@ final class HubStore {
             currentRun = nil
             agentHomeID = ""
             modelOverride = defaults.string(forKey: "agent.model.\(address)") ?? ""
-            codexAccount = nil
-            deviceLogin = nil
             agentModels = nil
             modelError = nil
             loadingModels = false
@@ -59,8 +57,6 @@ final class HubStore {
     var errorMessage: String?
     var agentMessage: String?
     @ObservationIgnored private var cachedClient: HubClient?
-    private(set) var codexAccount: CodexAccount?
-    private(set) var deviceLogin: CodexDeviceLogin?
     private(set) var agentModels: AgentModels?
     private(set) var loadingModels = false
     private(set) var modelError: String?
@@ -71,8 +67,7 @@ final class HubStore {
         didSet { defaults.set(modelOverride, forKey: "agent.model.\(address)") }
     }
     var usesModel: Bool {
-        let mode = health?.capabilities.agentMode
-        return mode == "codex" || mode == "responses"
+        health?.capabilities.agentMode == "responses"
     }
     private(set) var pendingID: String?
     private(set) var currentRun: AgentRun?
@@ -165,9 +160,7 @@ final class HubStore {
         }
     }
 
-    enum ModelAction { case refresh, login, cancel }
-
-    func refreshModels(_ action: ModelAction = .refresh) async {
+    func refreshModels() async {
         guard usesModel, !loadingModels else { return }
         let original = generation
         loadingModels = true
@@ -177,22 +170,6 @@ final class HubStore {
             let client = try client()
             guard await client.paired else { throw InstructionSubmissionError.pairing }
             guard generation == original else { return }
-            if health?.capabilities.agentMode == "codex" {
-                if action == .login {
-                    let login = try await client.loginToCodex()
-                    guard generation == original else { return }
-                    deviceLogin = login
-                } else if action == .cancel {
-                    try await client.cancelCodexLogin()
-                    guard generation == original else { return }
-                    deviceLogin = nil
-                }
-                let account = try await client.codexAccount()
-                guard generation == original else { return }
-                codexAccount = account
-                if !account.mine { deviceLogin = nil }
-                guard account.mode != nil else { agentModels = nil; return }
-            }
             let models = try await client.agentModels()
             guard generation == original else { return }
             agentModels = models

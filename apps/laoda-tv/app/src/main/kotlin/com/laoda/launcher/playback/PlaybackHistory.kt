@@ -14,7 +14,6 @@ object PlaybackHistory {
     private fun hash(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it.toInt() and 255) }
     fun key(request: PlaybackRequest) = hash("${request.provider}\u0000${request.accountIdentity.ifEmpty { request.accountId }}\u0000${fileKey(request)}")
-    fun legacyKey(request: PlaybackRequest) = hash("${request.provider}\u0000${request.accountId}\u0000${fileKey(request)}")
     fun sameSource(a: PlaybackRequest, b: PlaybackRequest) = a.provider == b.provider && fileKey(a) == fileKey(b) &&
         (if (a.accountIdentity.isNotBlank() && b.accountIdentity.isNotBlank()) a.accountIdentity == b.accountIdentity else a.accountId == b.accountId)
 
@@ -37,14 +36,14 @@ object PlaybackHistory {
     }.sortedByDescending { it.updated }.take(200).toList()
 
     fun resume(data: JSONObject, request: PlaybackRequest): Long = if (!request.storesProgress) 0 else
-        (data.optJSONObject(key(request)) ?: data.optJSONObject(legacyKey(request)))?.optLong("position")?.coerceAtLeast(0) ?: 0
+        data.optJSONObject(key(request))?.optLong("position")?.coerceAtLeast(0) ?: 0
 
     fun update(data: JSONObject, request: PlaybackRequest, position: Long, duration: Long, updated: Long,
         recordHistory: Boolean, preview: Boolean = false): JSONObject {
         require(request.validOrigin())
         if (!request.storesProgress) return data
-        val key = key(request); val legacy = legacyKey(request)
-        val previous = data.optJSONObject(key) ?: data.optJSONObject(legacy)
+        val key = key(request)
+        val previous = data.optJSONObject(key)
         val end = duration.takeIf { it > 0 } ?: previous?.optLong("duration")?.coerceAtLeast(0) ?: 0
         val current = position.coerceAtLeast(0).let { if (end > 0) it.coerceAtMost(end) else it }
         val complete = end > 0 && end - current < minOf(15_000L, (end / 20).coerceAtLeast(1))
@@ -57,7 +56,6 @@ object PlaybackHistory {
             for (field in listOf("origin", "watchedPosition", "duration", "completed", "preview"))
                 if (previous.has(field)) item.put(field, previous.get(field))
         }
-        if (legacy != key) data.remove(legacy)
         data.put(key, item)
         data.keys().asSequence().toList().sortedByDescending { data.optJSONObject(it)?.optLong("updated") ?: 0 }
             .drop(200).forEach { data.remove(it) }

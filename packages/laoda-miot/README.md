@@ -12,4 +12,4 @@
 - [miot_cloud.py](https://github.com/XiaoMi/ha_xiaomi_home/blob/main/custom_components/xiaomi_home/miot/miot_cloud.py)：请求字段、响应封装和分页。
 - [config_flow.py](https://github.com/XiaoMi/ha_xiaomi_home/blob/main/custom_components/xiaomi_home/config_flow.py)、[const.py](https://github.com/XiaoMi/ha_xiaomi_home/blob/main/custom_components/xiaomi_home/miot/const.py)：公开 OAuth 配置与回调要求。
 
-使用方法、API 示例及未移植功能见[中枢 README](../../apps/laoda-hub/README.md)。
+接入方式见[中枢家庭模块](../../apps/laoda-hub/README.md#家庭模块)，手机调用见[接口契约](../contracts/openapi.yaml)。

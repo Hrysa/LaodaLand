@@ -34,20 +34,14 @@ func acceptsHubOrigin(_ address: String) throws {
     #expect(receipt.executionStatus == "not_configured")
 }
 
-@Test func codexAccountAndModelContract() throws {
+@Test func responsesModelContract() throws {
     let decoder = JSONDecoder()
-    let state = try decoder.decode(CodexAccount.self, from: Data(#"{"mode":null,"pending":true,"mine":true,"failed":false,"device_login":true}"#.utf8))
-    #expect(state.mine && state.pending && state.deviceLogin)
     let models = try decoder.decode(AgentModels.self, from: Data(#"{"models":["a","b"],"selected":"b"}"#.utf8))
     #expect(models.selected == "b")
-    let device = try decoder.decode(CodexDeviceLogin.self, from: Data(#"{"verification_url":"https://auth.openai.com/codex/device","user_code":"test"}"#.utf8))
-    #expect(device.userCode == "test")
-    #expect(throws: HubClientError.self) {
-        try decoder.decode(CodexDeviceLogin.self, from: Data(#"{"verification_url":"https://example.com/codex/device","user_code":"test"}"#.utf8))
-    }
+    #expect(models.models == ["a", "b"])
 }
 
-@Test func unpairedClientCannotStartCodexLogin() async throws {
+@Test func unpairedClientCannotQueryModels() async throws {
     let client = try HubClient(address: "http://127.0.0.1:8787")
-    await #expect(throws: HubClientError.self) { try await client.loginToCodex() }
+    await #expect(throws: HubClientError.self) { try await client.agentModels() }
 }

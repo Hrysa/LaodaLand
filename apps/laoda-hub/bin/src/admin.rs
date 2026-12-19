@@ -35,10 +35,6 @@ fn home_page() -> Response {
     serve_preview("app.html")
 }
 
-fn legacy_page() -> Response {
-    Html(include_str!("../ui/index.html")).into_response()
-}
-
 async fn preview_file(Path(path): Path<String>) -> Response {
     serve_preview(&format!("assets/{path}"))
 }
@@ -421,67 +417,8 @@ pub async fn start(
             get(gateway_server::read).post(gateway_server::save),
         )
         .route("/app.html", get(|| async { serve_preview("app.html") }))
-        .route("/legacy.html", get(|| async { legacy_page() }))
         .route("/assets/{*path}", get(preview_file))
         .route("/", get(|| async { home_page() }))
-        .route(
-            "/hub.css",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-                    include_str!("../ui/hub.css"),
-                )
-            }),
-        )
-        .route(
-            "/hub.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../ui/hub.js"),
-                )
-            }),
-        )
-        .route(
-            "/harness.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    concat!(
-                        include_str!("../ui/vendor/markdown-it-15.1.0.min.js"),
-                        "\n;",
-                        include_str!("../ui/harness.js"),
-                    ),
-                )
-            }),
-        )
-        .route(
-            "/configuration.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../ui/configuration.js"),
-                )
-            }),
-        )
-        .route(
-            "/universal.css",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-                    include_str!("../../../../docs/design/universal-language-v2-ios/universal.css"),
-                )
-            }),
-        )
-        .route(
-            "/brand.png",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "image/png")],
-                    include_bytes!("../../frontend/src/assets/brand.png").as_slice(),
-                )
-            }),
-        )
         .route("/api/state", get(state))
         .route("/api/settings", post(settings))
         .route("/api/workspace-agents", get(workspace_agents::list))
@@ -579,26 +516,6 @@ pub async fn start(
     if let Some(marker) = std::env::var_os("LAODA_SUPERVISOR_READY") {
         let path = directory.join("supervisor").join("ready");
         std::fs::write(path, marker.to_string_lossy().as_bytes())?;
-    } else if std::env::var_os("LAODA_SUPERVISOR_PID").is_some() {
-        // One upgrade from an already-running HTTP-era supervisor. No admin routes.
-        let probe = tokio::net::TcpListener::bind("127.0.0.1:8790").await?;
-        tokio::spawn(async move {
-            let (done, mut received) = tokio::sync::mpsc::channel(1);
-            let app = Router::new().route(
-                "/",
-                get(move || async move {
-                    let _ = done.try_send(());
-                    StatusCode::NO_CONTENT
-                }),
-            );
-            let _ = axum::serve(probe, app)
-                .with_graceful_shutdown(async move {
-                    let _ =
-                        tokio::time::timeout(std::time::Duration::from_secs(15), received.recv())
-                            .await;
-                })
-                .await;
-        });
     }
     Ok(router)
 }
@@ -744,10 +661,6 @@ mod tests {
             serve_preview("assets/nonexistent.js").status(),
             StatusCode::NOT_FOUND
         );
-        let legacy = axum::body::to_bytes(legacy_page().into_body(), usize::MAX)
-            .await
-            .unwrap();
-        assert!(std::str::from_utf8(&legacy).unwrap().contains("home-view"));
     }
 
     #[test]

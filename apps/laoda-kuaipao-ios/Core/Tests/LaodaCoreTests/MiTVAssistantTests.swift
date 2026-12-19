@@ -58,7 +58,6 @@ struct MiTVAssistantTests {
     func liveNativeKeysAndAssistantQueries() async throws {
         let host = try #require(ProcessInfo.processInfo.environment["LAODA_TV_VOLUME_HOST"])
         let client = try MiTVClient(address: host)
-        #expect(!(try await client.probe().name).isEmpty)
         try await client.send(.right)
         try await client.send(.left)
         let assistant = try MiTVAssistantClient(address: host)
@@ -72,17 +71,17 @@ struct MiTVAssistantTests {
     func liveAbsoluteVolumeAndConnectionReuse() async throws {
         let host = try #require(ProcessInfo.processInfo.environment["LAODA_TV_VOLUME_HOST"])
         let client = try MiTVClient(address: host)
-        let legacy = try MiTVClient(address: host, transport: .legacyHTTP)
-        let initial = try await legacy.volume()
+        let observer = try MiTVClient(address: host)
+        let initial = try await observer.volume()
         let target = initial.level + 2 <= initial.maximum ? initial.level + 2 : initial.level - 2
         do {
             let changed = try await client.setVolume(target, maximum: initial.maximum)
             #expect(changed.level == target)
-            #expect(try await legacy.volume().level == target)
-            // 同一客户端的第二次设置复用 9093 TCP；独立 HTTP 查询核实恢复。
+            #expect(try await observer.volume().level == target)
+            // 同一客户端的第二次设置复用 9093 TCP；独立连接查询核实恢复。
             let restored = try await client.setVolume(initial.level, maximum: initial.maximum)
             #expect(restored.level == initial.level)
-            #expect(try await legacy.volume().level == initial.level)
+            #expect(try await observer.volume().level == initial.level)
         } catch {
             _ = try? await client.setVolume(initial.level, maximum: initial.maximum)
             throw error

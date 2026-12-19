@@ -1,19 +1,17 @@
-# Cinema home implementation history
+# 牢大电视 · 原生实现
 
-Current design reference: [Universal Language v2.2](../../../../docs/design/universal-language-v2-ios/README.md). The former standalone TV proposal has been removed. The notes below describe the existing implementation history, not the current design specification.
+[应用源码](../../app/src/main/kotlin/com/laoda/launcher/)使用 Android Views。交互与安装见[应用说明](../../README.md)，视觉规则见[共享设计语言](../../../../docs/design/README.md)。HTML 探索原型不代表原生页面。
 
-0.2.0 follows the user-approved structure: movies, TV series, library, videos. Search, settings, account and clock appear on the right. There is no My tab or common-app shelf. All apps and the Xiaomi desktop remain accessible inside settings.
+| 区域 | 源码入口 | 检查重点 |
+| --- | --- | --- |
+| 桌面 | `HomeActivity.kt`、`DesktopFocus.kt`、`HomeNavigation.kt` | 移动焦点不切页，确认后焦点留在导航；返回存活桌面与再次按 Home 的行为不同 |
+| 系统集成 | `DefaultHomeSetup.kt`、`AppCatalog.kt` | 保留用户选择的默认桌面，打开全部应用时再加载列表 |
+| 内容与账号 | `bili/`、`cloud/`、`sakura/` | 权限、登录取消、空目录、线路失败和重试 |
+| 播放 | `playback/` | 按键与焦点、暂停恢复、续播、短视频预加载与任务取消 |
+| 手机配对 | `companion/` | 证书指纹、解除配对、播放会话切换 |
 
-0.2.1 removes the active underline. Active tab text is drawn at 1.25x size around its normal text baseline, preserving the typeface weight, layout and hit area. The focused tab retains a background fitted to its actual glyph bounds for orientation; tab spacing is compact. Focus movement activates the corresponding page without requiring confirmation and without stealing focus from the header. Down enters the current page; Up returns to its tab. Runtime evidence: docs/validation/tabs-focus-smoke.json.
+## 短视频预加载
 
-The home screen uses a solid dark background. Navigation, labels, controls and focus feedback use native Android views.
+短视频沿用共用播放页面与 Media3 内核，复用单个 ExoPlayer。当前视频首帧输出后，提前解析下一条的真实地址，用 DefaultPreloadManager 缓冲其开头 3 秒的音视频样本，预加载缓冲预算 4 MiB、当前播放器预算 12 MiB；不创建第二个播放器或解码器。切换时直接接管预加载 MediaSource，未完成的地址请求也随下一条提升为当前条继续，不重复获取。
 
-The six reference titles are local showcase data, not a live catalog, personal recommendations or watch history. TV-series and video tabs are entry pages. Playback and account management still open the existing com.laoda.kuaipao app. API, session and native playback migration are outside this UI change.
-
-Device validation: docs/validation/cinema-ui-smoke.json. All tested interactions passed; current PSS 49,118 KiB, which is a snapshot rather than a fixed memory budget. The manually confirmed Home preferences were unchanged by installation and UI tests.
-
-0.2.2 refines the active text to 1.2x (same typeface weight) and doubles focus-highlight padding from 6dp to 12dp on every side. Fixed tab spacing is preserved; the header allows the larger highlight to draw without clipping. Runtime evidence: docs/validation/tabs-padding-update.json.
-
-0.2.3 restores the original 0.2.0 tab behavior at the user's request: fixed 18sp text, active white underline, original focus background and confirmation-to-switch. The BaselineTabView experiment is removed. The movie home layout and all four sections remain intact. Evidence: docs/validation/tabs-restored.json.
-
-0.2.4 preserves the original tab appearance while clamping LEFT at Movies and retaining header focus after tab confirmation. Only DOWN enters the current page. Runtime evidence: docs/validation/tab-focus-retention.json.
+快速上下切换会取消过期任务，最多持有当前和下一条。按 Home 离开会取消并释放下一条，返回播放器后恢复预加载。预取失败或地址超过 2 分钟时按需重新解析；网络拒绝或断连会尝试重新解析一次。短视频仍不写播放记录或进度。

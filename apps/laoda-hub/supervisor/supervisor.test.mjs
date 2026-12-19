@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import * as fs from 'node:fs';
-import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,11 +15,7 @@ for (const existing of [false, true]) test(`isolated ${existing ? 'upgrade' : 'f
   const exe = windows ? 'laoda-hub.exe' : 'laoda-hub';
   fs.mkdirSync(`${tmp}/apps/laoda-hub/supervisor`, {recursive:true});
   fs.copyFileSync(new URL('./supervisor.mjs', import.meta.url), entry);
-  const probe = net.createServer().listen(0, '127.0.0.1');
-  await once(probe, 'listening');
-  const port = probe.address().port;
-  probe.close();
-  const env = { ...process.env, LAODA_DATA_DIR:tmp, LAODA_ADMIN_BIND:`127.0.0.1:${port}` };
+  const env = { ...process.env, LAODA_DATA_DIR:tmp };
   // Run both fixtures under Node, including on Windows where scripts aren't executables.
   const preload = join(tmp, 'fixtures.mjs');
   fs.writeFileSync(preload, `
@@ -47,7 +42,11 @@ for (const existing of [false, true]) test(`isolated ${existing ? 'upgrade' : 'f
     }, 500);
   `);
   const candidate = `${tmp}/candidate`;
-  const good = `require('http').createServer((q,r)=>r.end('ok')).listen(${port},'127.0.0.1');`;
+  const good = `
+    const { LAODA_DATA_DIR, LAODA_SUPERVISOR_READY } = process.env;
+    require('node:fs').writeFileSync(require('node:path').join(LAODA_DATA_DIR, 'supervisor', 'ready'), LAODA_SUPERVISOR_READY);
+    setInterval(() => {}, 1000);
+  `;
   fs.writeFileSync(candidate, good);
   const bin = `${tmp}/supervisor/bin`;
   const stale = good + '\n// stale';
@@ -108,6 +107,6 @@ for (const existing of [false, true]) test(`isolated ${existing ? 'upgrade' : 'f
   logs = '';
   process.kill(pid,'SIGKILL');
   await waitFor('restart ready');
-  assert.deepEqual(fs.readdirSync(`${tmp}/supervisor`).sort(), windows ? ['bin','control.key'] : ['bin']);
+  assert.deepEqual(fs.readdirSync(`${tmp}/supervisor`).sort(), windows ? ['bin','control.key','ready'] : ['bin','ready']);
   assert.deepEqual(fs.readdirSync(bin).sort(),[exe,exe + '.prev']);
 });

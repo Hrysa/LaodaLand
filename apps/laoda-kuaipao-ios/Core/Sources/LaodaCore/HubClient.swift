@@ -191,23 +191,6 @@ extension HubClient {
         return url.absoluteString
     }
 
-    public func codexAccount() async throws -> CodexAccount {
-        guard paired else { throw HubClientError.invalidAddress }
-        return try await get("v1/agent/account")
-    }
-
-    public func loginToCodex() async throws -> CodexDeviceLogin {
-        guard paired else { throw HubClientError.invalidAddress }
-        return try await post("v1/agent/account/login", EmptyBody())
-    }
-
-    public func cancelCodexLogin() async throws {
-        struct Ack: Decodable, Sendable { let cancelled: Bool }
-        guard paired else { throw HubClientError.invalidAddress }
-        let result: Ack = try await post("v1/agent/account/cancel", EmptyBody())
-        guard result.cancelled else { throw HubClientError.invalidResponse }
-    }
-
     public func agentModels() async throws -> AgentModels {
         guard paired else { throw HubClientError.invalidAddress }
         return try await get("v1/agent/models")

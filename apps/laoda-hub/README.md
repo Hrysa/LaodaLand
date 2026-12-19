@@ -1,31 +1,35 @@
 # 牢大中枢
 
-一个 Rust 进程承载家庭服务、模型代理和新版 Harness。管理首页 `/` 使用 `frontend/` 的 Svelte 构建界面，原版 `bin/ui/` 保留在 `/legacy.html` 作为回退入口；均遵循 Universal Language v2.2（iOS 优先，Web 紧凑密度）。模块通过顶部下拉菜单切换，对话只保留一个可收起的会话侧栏。运行时不需要 Python 或 Node.js。模型代理使用文件形式的 Codex 登录；ChatGPT 凭据续期仍需要本机安装 Codex CLI。
+一个 Rust 进程承载 HTTPS 管理与网关、家庭服务、模型代理和 Harness。管理首页 `/` 与 `/app.html` 使用同一套[内嵌 Svelte 界面](frontend/README.md)，遵循 Universal Language v2.2（iOS 优先，Web 紧凑密度）。模块通过顶部导航栏切换，对话只保留一个可收起的会话侧栏。运行时不需要 Python 或 Node.js。模型代理使用文件形式的 Codex 登录；ChatGPT 凭据续期仍需要本机安装 Codex CLI。
 
 ## 目录与构建
 
 ```text
 apps/laoda-hub/
 ├── bin/        # laoda-hub 主程序、模块装配、统一 UI 和家庭 HTTP API
+├── frontend/   # Svelte 管理界面与浏览器测试
+├── supervisor/ # 构建、部署与进程管理
 ├── proxy/      # laoda-hub-proxy：模型转发、主机认证、模型目录、流式处理
-└── harness/    # laoda-hub-harness：新版对话、压缩、工具、进程、会话存储与单次 CLI
+└── harness/    # laoda-hub-harness：对话、压缩、工具、进程、会话存储与单次 CLI
 ```
 
-所有 crate 由合集根目录的 Cargo workspace 和 Cargo.lock 管理。已移除被手动删除的旧 `hub-harness` 依赖及其 Codex Rust Git 依赖。本次不兼容旧版 Codex 账号页面、手机账号授权接口和原 Python/Node 启动方式。`packages/laoda-harness` 继续用于家庭设备任务的审批与执行，与新版通用对话模块用途不同。
+各 crate 由根目录 Cargo workspace 管理。[对话 Harness](harness/README.md) 负责模型对话和工具调用；`packages/laoda-harness` 负责家庭设备任务审批与执行。
 
 构建时需要 Node.js 22.16+ 和 npm。Cargo 自动安装锁定的前端依赖并将 Svelte 构建产物嵌入二进制；前端源码变动后会重新构建。首次构建需访问 npm 仓库或已有依赖缓存，失败时会明确报错，不会静默回退到原版。运行已构建的二进制仍只需要 Rust 程序本身。
 
-在合集根目录运行：
+在仓库根目录任选一种启动方式。环境变量示例使用 POSIX shell；PowerShell 先执行如 `$env:LAODA_AGENT = 'demo'` 再运行命令。更新与回滚见 [Supervisor](supervisor/README.md)。
 
 ```sh
 cargo run --locked -p laoda-hub
-# 同时启用米家配置和局域网家庭接口：
+# 默认设置 MIOT_PROFILE=xiaomi_home，已指定非空值时沿用；不设置 LAODA_BIND：
 node make.mjs hub
 # 模拟家庭任务，不连接真实设备：
 LAODA_AGENT=demo cargo run --locked -p laoda-hub
 ```
 
-默认打开 `https://localhost/` 或 `https://<局域网 IP>/`，监听 `0.0.0.0:443`，可用 `LAODA_HTTPS_BIND` 覆盖。首次启动在 `data/tls/self-signed/localhost/` 生成自签名证书，浏览器不会自动信任；请先在本机核对证书。只有 admin 能管理中枢，本机同样需要登录。全新安装从 `~/.laoda/data/identity/initial-password` 读取随机密码，首次改密成功后中枢会删除此文件。不要共享该目录。家庭配对仅在启用家庭任务或显式设置 `LAODA_BIND` 时独立监听，模型代理仅在启用时监听（默认回环地址 8789）。旧版 8790 管理接口已删除。
+默认打开 `https://localhost/` 或 `https://<局域网 IP>/`，监听 `0.0.0.0:443`，可用 `LAODA_HTTPS_BIND` 覆盖。首次启动在 `data/tls/self-signed/localhost/` 生成自签名证书，浏览器不会自动信任；请先在本机核对证书。只有 admin 能管理中枢，本机同样需要登录。全新安装从 `~/.laoda/data/identity/initial-password` 读取随机密码，首次改密成功后中枢会删除此文件。不要共享该目录。
+
+管理页与[家庭接口](#家庭模块)、[模型代理](#模型代理)分别监听。只在本机管理时可设置 `LAODA_HTTPS_BIND=127.0.0.1:8443`，改用 `https://localhost:8443/`。
 
 ## 模块设置
 
@@ -90,7 +94,7 @@ Harness 始终提供文件、Shell 和后台进程工具；普通 Chat 不提供
 
 开启工具的 Harness（含工作区和 CLI）向 Responses 服务声明 `web_search`，由模型按需搜索。回答补充未列出的 HTTP(S) 引用。若服务明确拒绝此工具，本轮会尝试移除搜索后重试。`view_image` 可将本地 PNG、JPEG、WebP 图片发送给支持视觉的模型（单张至多 8 MiB，每批最多 4 张），发送前在内存中尝试无损 WebP 压缩，仅当逐像素比对一致且体积更小时采用；动画、带 ICC 或 Exif 的图片、超过 1200 万像素等情况保留原图，不修改磁盘文件。图片仅用于紧接的模型请求，不写入会话历史。请仅使用可信模型服务和设备访问管理页。普通 Chat 和 `--no-tools` 不启用以上功能。
 
-统一“对话”页保留新版 Harness 的多轮会话、模型切换、推理深度、Fast 选项、流式文本、手动/自动压缩、历史分页、执行记录、后台进程日志和停止能力。会话明文保存在 `~/.laoda/harness/`，所有 provider 共用同一个对话库，切换 provider 或启动目录不会切换历史；停止服务后备份索引及同级日志目录。服务重启后可能续跑未完成的对话，已执行的工具操作不会自动撤销。
+统一“对话”页保留 Harness 的多轮会话、模型切换、推理深度、Fast 选项、流式文本、手动/自动压缩、历史分页、执行记录、后台进程日志和停止能力。会话明文保存在 `~/.laoda/data/harness/`，所有 provider 共用同一个对话库，切换 provider 或启动目录不会切换历史；停止服务后备份索引及同级日志目录。服务重启后可能续跑未完成的对话，已执行的工具操作不会自动撤销。
 
 单次 CLI 仍可用，复用同一后端，不提供另一套 Web UI：
 
@@ -131,30 +135,37 @@ Agent 默认从运行账号的主目录浏览。可以在终端配置中填写 `
 
 ## 家庭模块
 
-家庭页提供米家授权入口、同步和设备列表，以及家庭任务的查询、确认和停止。手机继续通过家庭服务端口连接；家庭模块不会获得通用 Harness 的 Shell 权限。
+家庭页可管理米家授权、同步设备、查询和确认任务。手机使用独立接口，与管理页登录和通用 Harness 工具权限无关。未设置 `LAODA_BIND` 且未开启执行模式时，**不启动手机接口**。
+
+以下命令任选其一，不要与已运行的中枢共用端口或数据目录：
+
+```sh
+# 本机联调：另一个终端可用 curl http://127.0.0.1:8787/health
+LAODA_BIND=127.0.0.1:8787 cargo run --locked -p laoda-hub
+# 真机演示：HTTPS 配对，使用模拟灯
+LAODA_AGENT=demo node make.mjs hub
+# 接入米家：HTTPS 配对，使用本地规则
+LAODA_AGENT=local node make.mjs hub
+```
+
+开启执行模式时 `LAODA_BIND` 默认 `0.0.0.0:8787`，可改为指定网卡地址。只使用可信网络，不要直接暴露家庭接口。`run.sh` 与 `node make.mjs hub` 不同：前者默认设置 `LAODA_BIND=0.0.0.0:8787`，未启用执行模式时会开放无认证 HTTP。
 
 | LAODA_AGENT | 行为 |
 | --- | --- |
-| off / 未设置 | 家庭接口、指令回执；不执行任务 |
+| off / 未设置 | 仅显式设置 `LAODA_BIND` 时提供无认证 HTTP 家庭接口和指令回执；不执行 Agent 任务 |
 | demo | 内存模拟灯，可验证确认与取消 |
 | local | 本地规则解析，接入米家设备；需启用 MIOT_PROFILE |
 | responses | 使用 LAODA_MODEL、LAODA_MODEL_URL、LAODA_MODEL_KEY_FILE 配置的模型；可独立对话或配合米家 |
 
-`codex` 模式随旧 Harness 移除；通用 Codex 对话使用 Proxy + 新版 Harness。家庭 Responses 模式也可显式连接已启用的 Hub Proxy。可选 `LAODA_MODEL_CATALOG` 提供家庭模型列表。
+家庭 Responses 可连接已启用的 Hub Proxy。可选 `LAODA_MODEL_CATALOG` 提供家庭模型列表。
 
-米家使用 `MIOT_PROFILE=disabled|xiaomi_home|custom`。`xiaomi_home` 沿用原集成公开应用元数据，具体许可见 [上游说明](../../packages/laoda-miot/UPSTREAM-LICENSE.md)。`MIOT_REGION` 默认 cn，可用 `MIOT_HOME_IDS` 限制家庭；米家会话保存在 `~/.laoda/xiaomi/session.json`。完整参数见 [.env.example](.env.example)，服务不自动读取此文件。
+米家使用 `MIOT_PROFILE=disabled|xiaomi_home|custom`。`xiaomi_home` 沿用原集成公开应用元数据，具体许可见 [上游说明](../../packages/laoda-miot/UPSTREAM-LICENSE.md)。`MIOT_REGION` 默认 cn，可用 `MIOT_HOME_IDS` 限制家庭；米家会话保存在 `~/.laoda/data/home/xiaomi/session.json`。完整参数见 [.env.example](.env.example)，服务不自动读取此文件。
 
 家庭执行使用独立 SQLite 保存任务和配对状态，统一位于 `~/.laoda/data/home/<模式>/`。手机通过生成的 `pair.svg` 配对；任务写入仍需确认并读回核验。家庭接口契约见 [OpenAPI](../../packages/contracts/openapi.yaml)。
 
 ## 验证
 
-```sh
-cargo test --workspace --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
-node --test apps/laoda-hub/bin/tests/configuration.test.mjs
-```
-
-测试使用本机随机端口和模拟上游，不需要真实模型密钥、米家账号或公网网关部署。旧版项目内数据和原代码资料迁移后归档到 `~/.laoda/legacy/`，不作为现行源码或运行依赖。
+见[自动测试、浏览器检查与隔离联调](VERIFICATION.md)。
 
 ## 应用设计资料
 
@@ -166,12 +177,12 @@ node --test apps/laoda-hub/bin/tests/configuration.test.mjs
 
 Windows 实时查看：`Get-Content "$HOME\.laoda\logs\hub.jsonl" -Tail 30 -Wait`。如设置了 `LAODA_DATA_DIR`，以该目录为准。
 
-### HTTPS 入口与可选应用映射
+## HTTPS 入口与可选应用映射
 
 Gateway Client 已移除。旧隧道不会自动迁移；请把仍需访问的 HTTP 服务添加到反向代理规则。不要与独立 Server 共用运行中的账号库、ACME 目录或监听端口。
 
 1. 用 admin 登录中枢，进入「模块设置 → 网关」。更改映射、证书和监听设置后重启中枢生效。
-2. 可勾选 Cloudflare DNS-01，填写邮箱、Zone ID 与 DNS 编辑 Token 并确认服务条款。未勾选则使用 `data/tls/cert.pem` 和 `data/tls/key.pem`，二者都不存在时自动生成自签名证书。内置模式不自动改公网 A/AAAA 记录。 DNS-01 签发和续期在后台执行，不阻塞中枢启动。等待签发时可通过 `localhost`、本机 `.local` 名称或局域网 IP 使用自签名证书登录；业务域名只使用有效的已缓存证书或新签发证书。
+2. 可勾选 Cloudflare DNS-01，填写邮箱、Zone ID 与 DNS 编辑 Token 并确认服务条款。未勾选则使用 `data/tls/cert.pem` 和 `data/tls/key.pem`，二者都不存在时自动生成自签名证书。内置模式不自动改公网 A/AAAA 记录。DNS-01 签发和续期在后台执行，不阻塞中枢启动。等待签发时可通过 `localhost`、本机 `.local` 名称或局域网 IP 使用自签名证书登录；业务域名只使用有效的已缓存证书或新签发证书。
 3. 填业务后缀、HTTPS 监听地址和反向代理规则，每行一条，如 `nas=192.168.1.20:8080`。网关登录后的用户可通过 `https://nas.<后缀>/` 访问该 HTTP 服务。选填 [Expose](../laoda-gateway/README.md) 地址和 `~/.laoda/expose/pairing` 文件中的配对密钥（已包含指纹）。密钥与 DNS Token 明文存放在私有 `config.json`，仅登录管理员可通过网关设置接口读取，表单会明文回填。这些响应禁止缓存。公网通配解析指向 Expose，家庭 DNS 指向 Hub，HTTPS 端口保持一致。无需为应用安装客户端或开放 UDP 端口。
 4. 使用 `https://<中枢子域名>.<后缀>[:端口]/`，默认前缀 `hub`。停用应用映射后重启恢复默认本地 HTTPS 登录入口，不开放 HTTP。
 

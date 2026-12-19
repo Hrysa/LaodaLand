@@ -387,18 +387,22 @@ async fn web_dialogue_cancellation_and_history() {
         .text()
         .await
         .unwrap();
-    assert!(page.contains("assets/app-") || page.contains("home-view"));
-    let legacy = base
-        .http
-        .get(format!("{base}legacy.html"))
-        .send()
-        .await
-        .unwrap()
-        .text()
-        .await
-        .unwrap();
-    assert!(legacy.contains("新建对话"));
-    assert!(legacy.contains("id=\"generation-menu\""));
+    assert!(page.contains("assets/app-"));
+    for retired in [
+        "legacy.html",
+        "hub.js",
+        "harness.js",
+        "configuration.js",
+        "hub.css",
+    ] {
+        let response = base
+            .http
+            .get(format!("{base}{retired}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 404, "{retired}");
+    }
     let post = |body: Value| {
         base.http
             .post(format!("{base}api/harness"))

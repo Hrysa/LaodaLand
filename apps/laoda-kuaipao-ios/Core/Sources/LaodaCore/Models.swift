@@ -77,29 +77,3 @@ public struct AgentModels: Decodable, Sendable {
     public let models: [String]
     public let selected: String
 }
-
-public struct CodexAccount: Decodable, Sendable {
-    public let mode: String?
-    public let pending, mine, failed, deviceLogin: Bool
-    enum CodingKeys: String, CodingKey {
-        case mode, pending, mine, failed
-        case deviceLogin = "device_login"
-    }
-}
-
-public struct CodexDeviceLogin: Decodable, Sendable {
-    public let userCode: String
-    public let verificationURL: URL
-    enum CodingKeys: String, CodingKey {
-        case userCode = "user_code", verificationURL = "verification_url"
-    }
-
-    public init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        userCode = try values.decode(String.self, forKey: .userCode)
-        let url = try values.decode(String.self, forKey: .verificationURL)
-        guard url == "https://auth.openai.com/codex/device", let target = URL(string: url),
-              !userCode.isEmpty, userCode.utf8.count <= 64 else { throw HubClientError.invalidResponse }
-        verificationURL = target
-    }
-}

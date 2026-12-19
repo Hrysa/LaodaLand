@@ -6,10 +6,12 @@
 
 ## 独立运行
 
+以下命令在仓库根目录执行。运行前准备通配证书和管理员初始密码；不要与中枢共用监听端口、账号库或证书工作目录。
+
 ```sh
 cargo build --release --locked -p laoda-gateway-server
 cargo test --locked -p laoda-gateway-server
-laoda-gateway-server --domain apps.example.com \
+./target/release/laoda-gateway-server --domain apps.example.com \
   --cert fullchain.pem --key key.pem \
   --proxy nas=192.168.1.20:8080 --proxy media=127.0.0.1:8096
 ```
@@ -21,7 +23,7 @@ laoda-gateway-server --domain apps.example.com \
 在能接收公网连接的机器上用 Node.js 运行 `gateway-expose.mjs`。默认接收 TCP 443 的业务流量，在 TCP 7443 等待来自中枢的单条 HTTP/2 TLS 连接。Expose 不解析业务 HTTP，不持有业务证书私钥，也不再动态监听其他端口。
 
 ```sh
-node gateway-expose.mjs
+node apps/laoda-gateway/gateway-expose.mjs
 ```
 
 默认使用系统 OpenSSL 自动生成传输证书。`~/.laoda/expose/pairing` 是唯一的配对凭据文件，包含公钥指纹和共享密钥；请通过可信渠道将整行配置到中枢，不要公开。独立运行 Gateway Server 时，使用 `--expose 地址:7443 --expose-pairing /path/to/pairing`，文件仅应允许当前用户读取。旧手动密钥配置不再受理；请启动 Expose 后用生成的 `pairing` 重新配置连接。

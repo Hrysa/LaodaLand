@@ -20,7 +20,7 @@ struct AgentView: View {
                         NavigationLink {
                             AgentPreferencesView()
                         } label: {
-                            Label(hub.modelOverride.isEmpty ? "账号与模型" : hub.modelOverride,
+                            Label(hub.modelOverride.isEmpty ? "模型设置" : hub.modelOverride,
                                   systemImage: "person.crop.circle")
                         }
                         if !hub.homes.isEmpty {

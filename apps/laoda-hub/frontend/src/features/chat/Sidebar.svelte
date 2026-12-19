@@ -1,25 +1,57 @@
 <script>
   import ListRow from '../../lib/ui/ListRow.svelte';
   import IconButton from '../../lib/ui/IconButton.svelte';
-  let { chats = [], workspaces = [], scope = 'chat', active = null, onNavigate, onNew, onDelete, onWorkspace } = $props();
+  let { chats = [], workspaces = [], scope = 'chat', active = null, onNavigate, onNew, onDelete, onWorkspace, onClose } = $props();
   const viewOf = chat => chat.workspace_id == null ? chat.kind : String(chat.workspace_id);
 </script>
+
+{#snippet add(label, onclick)}
+  <IconButton {label} {onclick}>
+    <svg class="ul-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+  </IconButton>
+{/snippet}
+
 <aside aria-label="会话侧栏">
-  <div class="group"><h2>全局</h2><ListRow title="Chat" selected={scope === 'chat'} onclick={() => onNavigate(null, 'chat')} /><ListRow title="Harness" selected={scope === 'harness'} onclick={() => onNavigate(null, 'harness')} /></div>
-  <div class="group"><div class="heading"><h2>工作区</h2><IconButton label="添加工作区" onclick={() => onWorkspace(null)}>＋</IconButton></div>{#each workspaces.filter(space => !space.removed) as space (space.id)}<ListRow title={space.name + (!space.available ? ' · 目录失效' : '')} selected={scope === String(space.id)} onclick={() => onNavigate(null, String(space.id))} actionLabel={`编辑工作区：${space.name}`} onaction={() => onWorkspace(space)} />{/each}</div>
-  <div class="group"><div class="heading"><h2>最近对话</h2><IconButton label="新建对话" onclick={onNew}>＋</IconButton></div>
+  <section>
+    <header>
+      <h2>全局</h2>
+      {#if onClose}
+        <IconButton label="关闭会话侧栏" onclick={onClose}>
+          <svg class="ul-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </IconButton>
+      {/if}
+    </header>
+    <ListRow title="Chat" selected={scope === 'chat'} onclick={() => onNavigate(null, 'chat')} />
+    <ListRow title="Harness" selected={scope === 'harness'} onclick={() => onNavigate(null, 'harness')} />
+  </section>
+  <section>
+    <header><h2>工作区</h2>{@render add('添加工作区', () => onWorkspace(null))}</header>
+    {#each workspaces.filter(space => !space.removed) as space (space.id)}
+      <ListRow title={space.name} status={!space.available ? '目录失效' : ''}
+        selected={scope === String(space.id)} onclick={() => onNavigate(null, String(space.id))}
+        actionLabel={`编辑工作区：${space.name}`} onaction={() => onWorkspace(space)} />
+    {/each}
+  </section>
+  <section>
+    <header><h2>最近对话</h2>{@render add('新建对话', onNew)}</header>
     {#each chats.filter(chat => viewOf(chat) === scope) as chat (chat.id)}
-      <ListRow title={chat.title + (chat.busy ? ' · 正在生成' : '')} selected={active === chat.id} onclick={() => onNavigate(chat.id, scope)} actionLabel={chat.busy ? undefined : `删除对话：${chat.title}`} onaction={chat.busy ? undefined : () => onDelete(chat.id)} />
-    {:else}<p>暂无对话</p>{/each}
-  </div>
+      <ListRow title={chat.title} status={chat.busy ? '正在生成' : ''}
+        selected={active === chat.id} onclick={() => onNavigate(chat.id, scope)}
+        actionLabel={chat.busy ? undefined : `删除对话：${chat.title}`} onaction={() => onDelete(chat.id)} />
+    {:else}
+      <p>暂无对话</p>
+    {/each}
+  </section>
 </aside>
 <style>
-  aside { width:208px; flex:none; min-height:0; overflow:auto; padding:16px 8px; background:var(--ul-navigation); }
-  .group + .group { margin-top:24px; }
-  h2 { margin:0 12px 8px; font-size:var(--ul-caption); font-weight:500; color:var(--ul-text-secondary); }
-  .heading { display:flex; align-items:center; justify-content:space-between; min-height:32px; }
-  .heading h2 { margin-bottom:0; }
-  p { margin:8px 12px; color:var(--ul-text-secondary); font-size:var(--ul-caption); }
+  aside { flex:none; width:var(--ul-sidebar-width); height:100%; overflow:auto; padding:16px 8px; background:var(--ul-navigation); }
+  section + section { margin-top:var(--ul-section-gap); }
+  header { display:flex; align-items:center; justify-content:space-between; min-height:var(--ul-control-height); padding-left:12px; }
+  header:not(:last-child) { margin-bottom:8px; }
+  h2, p { margin:0; font-size:var(--ul-caption); color:var(--ul-text-secondary); }
+  h2 { font-weight:500; }
+  p { padding:0 12px; }
   @media (min-width:768px) and (max-width:1000px) { aside { width:184px; } }
-  @media (max-width:767px) { aside { width:min(80vw,280px); padding:16px 8px; } }
+  @media (max-width:767px) { aside { width:100%; } }
+  @media (max-width:767px),(pointer:coarse) { header { min-height:44px; } }
 </style>

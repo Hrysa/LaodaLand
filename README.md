@@ -40,7 +40,7 @@ iPhone 端使用 Apple 原生框架，不引入额外 UI 或网络封装依赖�
 
 ## 跨平台开发命令
 
-在项目根目录用 Node.js 22.16+ 运行，无需 npm 安装、GNU Make、Bash 或 Python。原有 `make <任务>` 命令保留为兼容入口。可以按顺序指定多个任务，任一失败即停止。
+在项目根目录用 Node.js 22.16+ 运行，任务脚本无需额外 npm 依赖、GNU Make、Bash 或 Python。构建 Hub（包括 Rust 测试）时会自动使用 npm 安装前端依赖并构建界面。原有 `make <任务>` 命令保留为兼容入口。可以按顺序指定多个任务，任一失败即停止。
 
 ```powershell
 node make.mjs --help
@@ -62,7 +62,7 @@ PowerShell 中可先设置 `$env:LAODA_AGENT = 'demo'` 再运行 `node make.mjs 
 cargo run --locked -p laoda-hub
 ```
 
-打开 [统一管理页](http://127.0.0.1:8790/)，在“模块设置”启用 Rust 模型代理与新版 Harness，再使用“对话”“模型代理”和“家庭”页面。UI 统一位于 `apps/laoda-hub/bin/ui/`，所有配置、对话和运行数据统一保存在 `~/.laoda/`，运行不依赖 Python 或 Node.js；Codex 文件登录续期需要本机 Codex CLI。详见[中枢运行说明](apps/laoda-hub/README.md)。Gateway 已迁入 `apps/laoda-gateway` 并接入根 workspace，保持独立部署。
+打开 [统一管理页](http://127.0.0.1:8790/)，在“模块设置”启用 Rust 模型代理与新版 Harness，再使用“对话”“模型代理”和“家庭”页面。新版 UI 位于 `apps/laoda-hub/frontend/`，由 Cargo 自动构建并内嵌到二进制；原版位于 `apps/laoda-hub/bin/ui/`，可通过 `/legacy.html` 访问，所有配置、对话和运行数据统一保存在 `~/.laoda/`，运行不依赖 Python 或 Node.js；Codex 文件登录续期需要本机 Codex CLI。详见[中枢运行说明](apps/laoda-hub/README.md)。Gateway 已迁入 `apps/laoda-gateway` 并接入根 workspace，保持独立部署。
 
 若只需兼容旧版送达回执，可运行以下命令。
 

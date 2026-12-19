@@ -236,5 +236,5 @@ async function serve() {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
   console.log('Supervisor PID:', process.pid);
-  await execute(fs.existsSync(current) ? 'restart' : 'update');
+  await execute('update');
 }

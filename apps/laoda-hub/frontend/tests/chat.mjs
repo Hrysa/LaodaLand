@@ -49,7 +49,10 @@ try {
   await wait("document.querySelector('#chat-prompt') && document.querySelector('.picker button')?.textContent.includes('测试模型')");
   assert.equal(await run("!!document.querySelector('#chat-theme')"),false,'外观只能在设置配置');
   assert.equal(await run("getComputedStyle(document.querySelector('#chat-prompt')).resize"),'none','输入框不显示缩放角标');
-  assert.equal(await run("!!document.querySelector('.sidebar-toggle')"),false,'不提供侧栏折叠按钮');
+  await command('Emulation.setDeviceMetricsOverride',{width:1440,height:800,deviceScaleFactor:1,mobile:false});
+  await wait("document.querySelector('aside')?.offsetWidth === 208");
+  assert.deepEqual(await run(`Array.from(document.querySelectorAll('aside header'), h => [h.offsetHeight, getComputedStyle(h).marginBottom])`),
+    [[32,'8px'],[32,'0px'],[32,'8px']], '分组等高，空组不留内容间距');
   assert.equal(await run("!!document.querySelector('main > .topbar')"),true,'标题栏属于内容区');
   for (const theme of ['light','dark']) {
     await run(`document.documentElement.dataset.theme='${theme}'`);
@@ -101,13 +104,24 @@ try {
   assert.ok((await run("document.querySelector('.meter').getAttribute('aria-label')")).includes('18k/250k'));
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
   await wait('innerWidth === 390');
-  assert.equal(await run("!!document.querySelector('.sidebar-toggle')"),false);
-  assert.equal(await run("getComputedStyle(document.querySelector('.side')).display !== 'none'"),true,'窄屏保留会话入口');
+  const openDrawer = async () => {
+    await run(`document.querySelector('[aria-label="打开会话侧栏"]').click()`);
+    await wait("document.querySelector('.drawer:modal aside')?.offsetHeight === innerHeight");
+  };
+  await openDrawer();
+  assert.equal(await run("document.querySelector('aside .main').offsetHeight >= 44"),true);
+  await run("document.documentElement.style.fontSize='200%'");
+  assert.equal(await run("document.querySelector('aside').scrollWidth <= document.querySelector('aside').clientWidth"),true);
+  await run("document.documentElement.style.fontSize=''");
+  await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',windowsVirtualKeyCode:27});
+  await wait(`!document.querySelector('.drawer').open && document.activeElement.getAttribute('aria-label') === '打开会话侧栏'`);
+  await openDrawer();
   assert.equal(await run('document.documentElement.scrollWidth <= innerWidth'),true,'移动侧栏不能造成横向滚动');
   await run("[...document.querySelectorAll('button')].find(x=>x.getAttribute('aria-label')==='添加工作区').click()");
   await wait("document.querySelector('dialog[open]')?.textContent.includes('添加工作区')");
   await run("(() => {const r=document.querySelector('#workspace-root'),n=document.querySelector('#workspace-name');r.value='C:/test';n.value='项目';r.dispatchEvent(new Event('input',{bubbles:true}));n.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('dialog form').requestSubmit();})()");
-  await wait("document.querySelector('.side')?.textContent.includes('项目') && !document.querySelector('dialog[open]')");
+  await wait("document.querySelector('aside')?.textContent.includes('项目') && !document.querySelector('dialog[open]')");
+  await openDrawer();
   await run("[...document.querySelectorAll('button')].find(x=>x.getAttribute('aria-label')==='编辑工作区：项目').click()");
   await wait("document.querySelector('#workspace-root')?.value === 'C:/test'");
   await run("document.querySelector('dialog[open] button[aria-label^=关闭]').click()");
@@ -120,6 +134,24 @@ try {
   await run("document.querySelector('details.info summary').click();document.querySelector('details.info button').click()");
   await wait("document.querySelector('dialog[open]')?.textContent.includes('测试输出')");
   assert.equal(await run("document.querySelector('dialog[open]')?.textContent.includes('echo test')"),true,'执行记录应显示命令');
+  current.messages.push(...Array.from({length:60}, () => ({role:'assistant',text:'长对话滚动测试'})));
+  await command('Page.navigate',{url:'http://127.0.0.1:5173/app.html?view=chat'});
+  await wait("document.querySelectorAll('.app-panels article').length >= 60");
+  for (const width of [1440,390,320]) {
+    await command('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    await wait(`innerWidth === ${width}`);
+    const layout = await run(`(() => {
+      const list = document.querySelector('main .scroll');
+      const fixed = () => ['.topbar','.composer'].map(s => document.querySelector(s).getBoundingClientRect().top);
+      list.scrollTop = 0;
+      const before = fixed();
+      list.scrollTop = list.scrollHeight;
+      return {before,after:fixed(),top:list.scrollTop,height:document.documentElement.scrollHeight};
+    })()`);
+    assert.equal(layout.height,800,`${width}px 长对话不能撑高页面`);
+    assert.ok(layout.top > 0, '消息区可独立滚动');
+    assert.deepEqual(layout.after,layout.before,'滚动消息时标题和输入框位置不变');
+  }
   console.log('对话预览浏览器检查通过：模拟 API、工作区、执行记录、Markdown、发送、恢复生成设置、1440/390/320 输入区与浮层。');
 } finally {
   ws?.close(); child.kill(); await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});

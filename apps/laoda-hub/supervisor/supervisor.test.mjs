@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-test('isolated update, failure, rollback, recovery', {timeout: 25000}, async t => {
+for (const existing of [false, true]) test(`isolated ${existing ? 'upgrade' : 'first start'}, failure, rollback, recovery`, {timeout: 25000}, async t => {
   const tmp = fs.mkdtempSync(join(tmpdir(), 'laoda test-'));
   const entry = join(tmp, 'apps/laoda-hub/supervisor/supervisor.mjs');
   const windows = process.platform === 'win32';
@@ -49,6 +49,12 @@ test('isolated update, failure, rollback, recovery', {timeout: 25000}, async t =
   const candidate = `${tmp}/candidate`;
   const good = `require('http').createServer((q,r)=>r.end('ok')).listen(${port},'127.0.0.1');`;
   fs.writeFileSync(candidate, good);
+  const bin = `${tmp}/supervisor/bin`;
+  const stale = good + '\n// stale';
+  if (existing) {
+    fs.mkdirSync(bin, {recursive:true});
+    fs.writeFileSync(join(bin,exe), stale, {mode:0o700});
+  }
   const daemon = spawn(process.execPath,[entry,'serve-signals'],{
     env: { ...env, NODE_OPTIONS: '--import=' + pathToFileURL(preload) },
     stdio: ['ignore','pipe','pipe','ipc'],
@@ -71,8 +77,9 @@ test('isolated update, failure, rollback, recovery', {timeout: 25000}, async t =
     logs = '';
     return execFileSync(process.execPath,[entry,action],{env,encoding:'utf8'});
   }
-  const bin = `${tmp}/supervisor/bin`;
   const first = Number((await waitFor('update ready')).match(/ready (\d+)/)[1]);
+  assert.equal(fs.readFileSync(join(bin,exe),'utf8'),good);
+  if (existing) assert.equal(fs.readFileSync(join(bin,exe + '.prev'),'utf8'),stale);
   assert.ok(cli('status').includes(String(daemon.pid)));
   assert.throws(() => execFileSync(process.execPath, [entry, 'restart'], {
     env: { ...env, LAODA_SUPERVISOR_PID: '0' }, stdio: 'pipe',

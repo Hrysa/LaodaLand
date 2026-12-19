@@ -32,11 +32,7 @@ fn serve_preview(name: &str) -> Response {
 }
 
 fn home_page() -> Response {
-    if preview_asset("app.html").is_some() {
-        serve_preview("app.html")
-    } else {
-        legacy_page()
-    }
+    serve_preview("app.html")
 }
 
 fn legacy_page() -> Response {
@@ -545,6 +541,29 @@ async fn guard(req: Request, next: Next, port: u16) -> Response {
 mod tests {
     use super::*;
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn management_home_serves_built_frontend_and_embedded_assets() {
+        let response = home_page();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let html = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let html = std::str::from_utf8(&html).unwrap();
+        assert!(html.contains("/assets/app-"));
+        let mut assets = html
+            .split('"')
+            .filter_map(|value| value.strip_prefix("/assets/"));
+        assert!(assets.clone().any(|name| name.ends_with(".js")));
+        assert!(assets.clone().any(|name| name.ends_with(".css")));
+        assert!(assets.all(|name| serve_preview(&format!("assets/{name}")).status() == StatusCode::OK));
+        assert_eq!(serve_preview("assets/nonexistent.js").status(), StatusCode::NOT_FOUND);
+        let legacy = axum::body::to_bytes(legacy_page().into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(std::str::from_utf8(&legacy).unwrap().contains("home-view"));
+    }
 
     #[tokio::test]
     async fn failed_apply_restores_listener_and_persisted_settings() {

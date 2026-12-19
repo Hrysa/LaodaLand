@@ -3,6 +3,8 @@
   import { harness } from '../../api/harness.js';
   import { request } from '../../api/request.js';
   import { appearance } from '../../lib/appearance.svelte.js';
+  import { MediaQuery } from 'svelte/reactivity';
+  import IconButton from '../../lib/ui/IconButton.svelte';
   import Sidebar from './Sidebar.svelte';
   import Messages from './Messages.svelte';
   import Composer from './Composer.svelte';
@@ -106,8 +108,12 @@
     if (!active) Object.assign(extra, { kind: scope === 'chat' ? 'chat' : 'harness', workspace_id: Number(scope) || null });
     act('send', extra);
   }
+  const narrow = new MediaQuery('(max-width: 767px)');
+  let drawer = $state();
+  function closeDrawer() { drawer?.close(); }
   function navigate(id, nextScope = scope) {
     if (busy) return;
+    closeDrawer();
     drafts.set(active ?? scope, text);
     scope = nextScope; active = id; current = null; text = drafts.get(id ?? scope) || '';
     older = []; cursor = offset = 0; error = ''; connected = false;
@@ -126,7 +132,7 @@
     finally { loadingOlder = false; }
   }
   function remove(id) { if (confirm('删除这段对话及其全部消息？')) act('delete', { id }); }
-  function editWorkspace(space) { editingWorkspace = space; workspaceOpen = true; }
+  function editWorkspace(space) { closeDrawer(); editingWorkspace = space; workspaceOpen = true; }
   function viewProcess(task) { selectedTask = task; processOpen = true; }
   function saveWorkspace(fields) { return act('workspace', fields); }
   function removeWorkspace(key) { return act('workspace', { remove:true, key }); }
@@ -139,8 +145,22 @@
 <svelte:head><title>中枢 · 对话 Svelte 迁移预览</title></svelte:head>
 <div class="shell">
   <div class="body">
-    <div class="side"><Sidebar {chats} {workspaces} {scope} {active} onNavigate={navigate} onNew={() => navigate(null)} onDelete={remove} onWorkspace={editWorkspace} /></div>
-    <main><header class="topbar"><strong>{current?.title || '新对话'}</strong><span class="connection" role="status">{connected ? `${provider} 在线` : '连接中断'}</span></header><div bind:this={scroller} class="scroll"><div class="reading">
+    {#snippet sidebar()}
+      <Sidebar {chats} {workspaces} {scope} {active} onNavigate={navigate} onNew={() => navigate(null)}
+        onDelete={remove} onWorkspace={editWorkspace} onClose={narrow.current ? closeDrawer : undefined} />
+    {/snippet}
+    {#if narrow.current}
+      <dialog class="drawer" bind:this={drawer} aria-label="会话导航" closedby="any">{@render sidebar()}</dialog>
+    {:else}
+      {@render sidebar()}
+    {/if}
+    <main><header class="topbar">
+      {#if narrow.current}
+        <IconButton label="打开会话侧栏" aria-haspopup="dialog" onclick={event => { event.currentTarget.focus(); drawer.showModal(); }}>
+          <svg class="ul-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></svg>
+        </IconButton>
+      {/if}
+      <strong>{current?.title || '新对话'}</strong><span class="connection" role="status">{connected ? `${provider} 在线` : '连接中断'}</span></header><div bind:this={scroller} class="scroll"><div class="reading">
       {#if !current}<h1>{scope === 'chat' ? '今天想聊点什么？' : '要完成什么任务？'}</h1>{/if}
       <Messages {current} {older} onOlder={loadOlder} {loadingOlder} onProcess={viewProcess} />
     </div></div><div class="footer"><Feedback message={error} kind="error" /><Composer bind:text bind:model bind:level bind:priority {models} {levels} {windows} {current} {connected} {busy} {blocked} onSend={send} onStop={() => act('stop', { run: current.run })} onGeneration={generation} /><p>Enter 发送 · Shift + Enter 换行</p></div></main>
@@ -155,10 +175,10 @@
   .topbar strong { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
   .connection { font-size:var(--ul-caption); color:var(--ul-text-secondary); white-space:nowrap; }
   .body { display:flex; flex:1; min-height:0; position:relative; }
-  .side { flex:none; }
-  .side :global(aside) { height:100%; }
+  .drawer { margin:0; padding:0; border:0; width:min(320px, 88vw); height:100dvh; max-height:none; color:var(--ul-text); background:var(--ul-navigation); box-shadow:var(--ul-float-shadow); }
+  .drawer::backdrop { background:var(--ul-scrim); }
   main { flex:1; min-width:0; display:flex; flex-direction:column; background:var(--ul-surface); }
-  .scroll { flex:1; overflow:auto; min-height:0; }
+  .scroll { position:relative; flex:1; overflow:auto; min-height:0; overscroll-behavior-y:contain; }
   .reading { max-width:768px; margin:auto; padding:0 24px; }
   h1 { margin:20vh 0 24px; font-size:var(--ul-page-title); font-weight:600; text-align:center; }
   .footer { width:100%; max-width:768px; margin:0 auto; padding:8px 24px 16px; }
@@ -168,9 +188,6 @@
     .connection { display:none; }
     .reading { padding:0 16px; }
     .footer { padding:8px 16px max(12px, env(safe-area-inset-bottom)); }
-    .body { flex-direction:column; }
-    .side { max-height:28%; overflow:auto; }
-    .side :global(aside) { width:100%; height:auto; }
     main { min-height:0; }
   }
 </style>

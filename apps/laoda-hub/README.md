@@ -13,6 +13,8 @@ apps/laoda-hub/
 
 所有 crate 由合集根目录的 Cargo workspace 和 Cargo.lock 管理。已移除被手动删除的旧 `hub-harness` 依赖及其 Codex Rust Git 依赖。本次不兼容旧版 Codex 账号页面、手机账号授权接口和原 Python/Node 启动方式。`packages/laoda-harness` 继续用于家庭设备任务的审批与执行，与新版通用对话模块用途不同。
 
+构建时需要 Node.js 22.16+ 和 npm。Cargo 自动安装锁定的前端依赖并将 Svelte 构建产物嵌入二进制；前端源码变动后会重新构建。首次构建需访问 npm 仓库或已有依赖缓存，失败时会明确报错，不会静默回退到原版。运行已构建的二进制仍只需要 Rust 程序本身。
+
 在合集根目录运行：
 
 ```sh

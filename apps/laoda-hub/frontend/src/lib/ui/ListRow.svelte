@@ -1,20 +1,32 @@
 <script>
-  let { title, selected = false, onclick, actionLabel, onaction } = $props();
+  let { title, status = '', selected = false, onclick, actionLabel, onaction } = $props();
 </script>
 <div class:active={selected} class="row">
-  <button class="main" aria-current={selected ? 'page' : undefined} {onclick} title={title}>{title}</button>
+  <button class="main" aria-current={selected ? 'page' : undefined} {onclick} {title}>
+    <span>{title}</span>
+    {#if status}<small>{status}</small>{/if}
+  </button>
   {#if actionLabel && onaction}
-    <button class="action" aria-label={actionLabel} title={actionLabel} onclick={onaction}>⋯</button>
+    <button class="ul-icon-button action" aria-label={actionLabel} title={actionLabel} onclick={onaction}>
+      <svg class="ul-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" />
+      </svg>
+    </button>
   {/if}
 </div>
 <style>
-  .row { display:flex; align-items:center; min-width:0; min-height:var(--ul-row-height); border-radius:var(--ul-radius-selection); }
-  .row:hover { background:var(--ul-inset); }
-  .row.active { background:var(--ul-selection); }
-  button { border:0; background:transparent; color:var(--ul-text); font:inherit; cursor:pointer; }
-  button:focus-visible { outline:2px solid var(--ul-link); outline-offset:2px; }
-  .main { flex:1; min-width:0; min-height:var(--ul-row-height); padding:8px 12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
-  .action { flex:none; width:32px; min-height:32px; padding:0; opacity:0; pointer-events:none; }
-  .row:hover .action, .row:focus-within .action { opacity:1; pointer-events:auto; }
-  @media (hover:none),(pointer:coarse) { .action { width:44px; min-height:44px; opacity:1; pointer-events:auto; } }
+  .row { display:flex; align-items:center; border-radius:var(--ul-radius-selection); }
+  .row:hover, .row:active { background:var(--ul-inset); }
+  .row.active { background:var(--ul-selection); font-weight:500; }
+  .main { flex:1; min-width:0; min-height:36px; padding:6px 12px; border:0; border-radius:inherit; background:transparent; color:inherit; text-align:left; }
+  .main:active { opacity:.65; }
+  span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  small { display:block; color:var(--ul-text-secondary); font-size:var(--ul-caption); }
+  @media (hover:hover) and (pointer:fine) {
+    .row:not(:hover):not(:focus-within) .action { opacity:0; pointer-events:none; }
+  }
+  @media (max-width:767px),(pointer:coarse) {
+    .main, .action { min-height:44px; }
+    .action { width:44px; }
+  }
 </style>

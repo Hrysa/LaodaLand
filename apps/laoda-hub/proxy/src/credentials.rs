@@ -381,7 +381,13 @@ pub fn native_catalog(value: Value) -> Result<Value> {
 async fn read_config(path: &Path) -> Result<Value> {
     match tokio::fs::read_to_string(path).await {
         Ok(text) => {
-            let value: toml::Value = toml::from_str(&text).context("Codex 配置格式无效")?;
+            // TOML diagnostics can include the original line containing a credential.
+            let value: toml::Value = toml::from_str(&text).map_err(|error: toml::de::Error| {
+                match error.span() {
+                    Some(span) => anyhow::anyhow!("Codex 配置格式无效（{}，字节位置 {}）", path.display(), span.start),
+                    None => anyhow::anyhow!("Codex 配置格式无效（{}）", path.display()),
+                }
+            })?;
             Ok(serde_json::to_value(value)?)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),

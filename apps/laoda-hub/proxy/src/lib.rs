@@ -219,7 +219,7 @@ pub(crate) fn safe_headers(source: &HeaderMap) -> HeaderMap {
 
 pub(crate) async fn read_bounded(mut response: reqwest::Response) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
+    while let Some(chunk) = response.chunk().await.map_err(reqwest::Error::without_url)? {
         ensure!(bytes.len() + chunk.len() <= MAX_BODY, "响应超过 64 MiB");
         bytes.extend_from_slice(&chunk);
     }

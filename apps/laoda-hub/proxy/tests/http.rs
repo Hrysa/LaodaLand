@@ -11,6 +11,29 @@ use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 const KEY: &str = "independent-client-secret";
+
+#[tokio::test]
+async fn invalid_config_diagnostic_does_not_expose_credentials() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("config.toml"),
+        "experimental_bearer_token = 'very-private-token' !\n",
+    )
+    .unwrap();
+    let result = Proxy::new(
+        Options {
+            codex_home: dir.path().into(),
+            ..Options::default()
+        },
+        KEY.into(),
+    )
+    .await;
+    let error = format!("{:#}", result.err().expect("invalid TOML must fail"));
+    assert!(error.contains("Codex 配置格式无效"));
+    assert!(error.contains("config.toml"));
+    assert!(!error.contains("very-private-token"));
+}
+
 async fn fixture(router: Router) -> (tempfile::TempDir, Arc<Proxy>, tokio::task::JoinHandle<()>) {
     let dir = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

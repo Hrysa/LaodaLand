@@ -208,20 +208,24 @@ impl Modules {
         self.settings = settings;
         let result = self.activate().await;
         if let Err(error) = result {
-            tracing::warn!("模块配置应用失败");
-            self.deactivate().await;
-            self.settings = old;
-            let _ = self.activate().await;
-            return Err(error);
+            tracing::warn!(error = %format_args!("{error:#}"), "模块配置应用失败");
+            return Err(self.restore(old, error).await);
         }
         if let Err(error) = self.save().await {
-            tracing::error!("模块配置保存失败");
-            self.deactivate().await;
-            self.settings = old;
-            let _ = self.activate().await;
-            return Err(error);
+            tracing::error!(error = %format_args!("{error:#}"), "模块配置保存失败");
+            return Err(self.restore(old, error).await);
         }
         Ok(())
+    }
+
+    async fn restore(&mut self, settings: Settings, original: anyhow::Error) -> anyhow::Error {
+        self.deactivate().await;
+        self.settings = settings;
+        if let Err(error) = self.activate().await {
+            tracing::error!(error = %format_args!("{error:#}"), "模块配置回滚失败");
+            return original.context(format!("旧模块配置恢复失败：{error:#}"));
+        }
+        original
     }
 
     async fn deactivate(&mut self) {
@@ -236,10 +240,22 @@ impl Modules {
         self.proxy_error = None;
         self.harness_error = None;
         if self.settings.proxy.enabled {
-            self.proxy = Some(Self::proxy(&self.settings.proxy).await?);
+            match Self::proxy(&self.settings.proxy).await {
+                Ok(proxy) => self.proxy = Some(proxy),
+                Err(error) => {
+                    self.proxy_error = Some(error.to_string());
+                    return Err(error.context("模型代理启动失败"));
+                }
+            }
         }
         if self.settings.harness.enabled {
-            self.harness = Some(self.harness(&self.settings.harness).await?);
+            match self.harness(&self.settings.harness).await {
+                Ok(harness) => self.harness = Some(harness),
+                Err(error) => {
+                    self.harness_error = Some(error.to_string());
+                    return Err(error.context("Harness 启动失败"));
+                }
+            }
         }
         Ok(())
     }
@@ -312,7 +328,7 @@ pub async fn start(
         match Modules::proxy(&modules.settings.proxy).await {
             Ok(proxy) => modules.proxy = Some(proxy),
             Err(e) => {
-                tracing::error!("代理启动失败");
+                tracing::error!(error = %format_args!("{e:#}"), "代理启动失败");
                 modules.proxy_error = Some(e.to_string());
             }
         }
@@ -321,7 +337,7 @@ pub async fn start(
         match modules.harness(&modules.settings.harness).await {
             Ok(harness) => modules.harness = Some(harness),
             Err(e) => {
-                tracing::error!("Harness启动失败");
+                tracing::error!(error = %format_args!("{e:#}"), "Harness 启动失败");
                 modules.harness_error = Some(e.to_string());
             }
         }
@@ -432,7 +448,7 @@ async fn settings(State(admin): State<Arc<Admin>>, Json(settings): Json<Settings
     let mut modules = admin.modules.lock().await;
     match modules.apply(settings).await {
         Ok(()) => Json(modules.snapshot()).into_response(),
-        Err(e) => (StatusCode::CONFLICT, Json(json!({"error":e.to_string()}))).into_response(),
+        Err(e) => (StatusCode::CONFLICT, Json(json!({"error":format!("{e:#}")}))).into_response(),
     }
 }
 async fn appearance(State(admin): State<Arc<Admin>>, Json(value): Json<Value>) -> Response {
@@ -593,7 +609,9 @@ mod tests {
         let mut changed = modules.settings.clone();
         changed.harness.enabled = true;
         changed.harness.source = "invalid".into();
-        assert!(modules.apply(changed).await.is_err());
+        let error = modules.apply(changed).await.unwrap_err();
+        assert_eq!(error.to_string(), "Harness 启动失败");
+        assert!(format!("{error:#}").contains("Harness 来源只能为 proxy 或 file"));
         assert!(!modules.settings.harness.enabled);
         assert!(
             modules
@@ -611,6 +629,35 @@ mod tests {
                 .is_success()
         );
         modules.deactivate().await;
+    }
+
+    #[tokio::test]
+    async fn failed_restore_preserves_original_error_and_reports_module_state() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut old = Settings::default();
+        old.proxy.enabled = true;
+        old.proxy.key = "short".into();
+        let mut modules = Modules {
+            settings: old,
+            path: directory.path().join("settings.json"),
+            proxy: None,
+            harness: None,
+            proxy_error: None,
+            harness_error: None,
+        };
+        modules.save().await.unwrap();
+        let persisted = tokio::fs::read(&modules.path).await.unwrap();
+        let mut changed = Settings::default();
+        changed.harness.enabled = true;
+        changed.harness.source = "invalid".into();
+        let error = format!("{:#}", modules.apply(changed).await.unwrap_err());
+        assert!(error.contains("旧模块配置恢复失败"));
+        assert!(error.contains("模型代理启动失败"));
+        assert!(error.contains("至少 16 位"));
+        assert!(error.contains("Harness 来源只能为 proxy 或 file"));
+        assert!(modules.proxy_error.as_deref().unwrap().contains("至少 16 位"));
+        assert!(modules.harness_error.is_none());
+        assert_eq!(tokio::fs::read(&modules.path).await.unwrap(), persisted);
     }
 
     #[tokio::test]
